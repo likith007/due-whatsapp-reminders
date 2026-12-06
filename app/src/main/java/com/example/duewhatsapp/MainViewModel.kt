@@ -167,10 +167,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val rows = repo.parseExcel(uri)
                 reportRows.value = rows
                 lastReportName.value = displayName ?: "Report.xlsx"
-                val dueNos = rows.filter { it.hasDue() }.map { it.customerNo }.toSet()
+                val dueNos = rows.filter { it.hasOverdue() }.map { it.customerNo }.toSet()
                 selectedCustomerNos.value = selectedCustomerNos.value.intersect(dueNos)
                 skippedToday.value = loadSkippedToday() // refresh for current day
-                message.value = "Loaded ${rows.size} customers with 31–90 day dues."
+                message.value = "Loaded ${rows.size} customers with outstanding amounts."
             } catch (e: Exception) {
                 error.value = "Failed to read Excel: ${e.message ?: "unknown error"}"
             } finally {

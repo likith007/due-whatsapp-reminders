@@ -17,9 +17,12 @@ object ExcelParser {
     private const val COL_CUSTOMER_NO = 2
     private const val COL_CUSTOMER_NAME = 3
     private const val COL_CITY = 4
+    private const val COL_0_15 = 5
+    private const val COL_16_30 = 6
     private const val COL_31_45 = 7
     private const val COL_46_60 = 8
     private const val COL_61_90 = 9
+    private const val COL_ABOVE_90 = 10
     private const val COL_VIRTUAL_ACC = 17
     private const val COL_IFSC = 18
     private const val COL_BENEFICIARY = 19
@@ -75,11 +78,14 @@ object ExcelParser {
 
                     val asm = cellString(row.getCell(COL_ASM), formatter).trim()
                     val city = cellString(row.getCell(COL_CITY), formatter).trim()
+                    val d0 = cellNumber(row.getCell(COL_0_15))
+                    val d16 = cellNumber(row.getCell(COL_16_30))
                     val d31 = cellNumber(row.getCell(COL_31_45))
                     val d46 = cellNumber(row.getCell(COL_46_60))
                     val d61 = cellNumber(row.getCell(COL_61_90))
-                    val total = d31 + d46 + d61
-                    if (total <= 0.0) continue
+                    val d90p = cellNumber(row.getCell(COL_ABOVE_90))
+                    val totalOutstanding = d0 + d16 + d31 + d46 + d61 + d90p
+                    if (totalOutstanding <= 0.0) continue
 
                     result.add(
                         CustomerRow(
@@ -87,9 +93,12 @@ object ExcelParser {
                             customerNo = customerNo,
                             customerName = name,
                             city = city,
+                            due0To15 = d0,
+                            due16To30 = d16,
                             due31To45 = d31,
                             due46To60 = d46,
                             due61To90 = d61,
+                            dueAbove90 = d90p,
                             virtualAccountNo = cellString(row.getCell(COL_VIRTUAL_ACC), formatter).trim(),
                             bankIfsc = cellString(row.getCell(COL_IFSC), formatter).trim(),
                             beneficiaryName = cellString(row.getCell(COL_BENEFICIARY), formatter).trim(),
@@ -101,9 +110,12 @@ object ExcelParser {
                 return result.groupBy { it.customerNo }.map { (_, rows) ->
                     if (rows.size == 1) rows.first() else rows.reduce { a, b ->
                         a.copy(
+                            due0To15 = a.due0To15 + b.due0To15,
+                            due16To30 = a.due16To30 + b.due16To30,
                             due31To45 = a.due31To45 + b.due31To45,
                             due46To60 = a.due46To60 + b.due46To60,
                             due61To90 = a.due61To90 + b.due61To90,
+                            dueAbove90 = a.dueAbove90 + b.dueAbove90,
                             // keep latest/non-blank identity fields
                             customerName = a.customerName.ifBlank { b.customerName },
                             city = a.city.ifBlank { b.city },

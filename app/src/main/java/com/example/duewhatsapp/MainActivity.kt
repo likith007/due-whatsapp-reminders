@@ -193,15 +193,21 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
     val savedByNo = remember(state.savedCustomers) { state.savedCustomers.associateBy { it.customerNo } }
     val allRows = state.reportRows
 
-    val dueCustomers = remember(state.reportRows, state.savedCustomers) {
+    val savedReportRows = remember(state.reportRows, state.savedCustomers) {
         val savedNos = state.savedCustomers.associateBy { it.customerNo }
-        state.reportRows
-            .filter { it.total31To90 > 0.0 && savedNos.containsKey(it.customerNo) }
+        state.reportRows.filter { savedNos.containsKey(it.customerNo) }
+    }
+    val dueCustomers = remember(savedReportRows, state.savedCustomers) {
+        val savedNos = state.savedCustomers.associateBy { it.customerNo }
+        savedReportRows
+            .filter { it.hasOverdue() }
             .map { row -> DueCustomer(row = row, saved = savedNos[row.customerNo]) }
-            .sortedByDescending { it.row.total31To90 }
+            .sortedWith(compareByDescending<DueCustomer> { it.row.dueAbove90 }.thenByDescending { it.row.overdue31Plus })
     }
 
-    val totalDue = remember(dueCustomers) { dueCustomers.sumOf { it.row.total31To90 } }
+    val totalNotDue = remember(savedReportRows) { savedReportRows.sumOf { it.notDue0To30 } }
+    val totalOverdue = remember(savedReportRows) { savedReportRows.sumOf { it.overdue31Plus } }
+    val totalOutstanding = remember(savedReportRows) { savedReportRows.sumOf { it.totalOutstanding } }
     val sentToday = remember(dueCustomers) { dueCustomers.count { Formatters.isSentToday(it.saved?.lastSentTimestamp) } }
 
     val cities = remember(allRows) {
@@ -219,8 +225,26 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
         return matchesQuery && matchesCity && matchesAsm
     }
 
-    val filteredDue = remember(dueCustomers, state.searchQuery, state.cityFilter, state.asmFilter, state.hideSentToday, state.hideSkippedToday, state.skippedToday) {
-        dueCustomers.filter { item ->
+    var bucket by rememberSaveable { mutableStateOf("overdue") } // overdue | notdue | all
+
+    val baseDueCustomers = remember(savedReportRows, state.savedCustomers, bucket) {
+        val savedNos = state.savedCustomers.associateBy { it.customerNo }
+        val rows = when (bucket) {
+            "notdue" -> savedReportRows.filter { it.notDue0To30 > 0.0 && !it.hasOverdue() }
+            "all" -> savedReportRows.filter { it.hasAnyOutstanding() }
+            else -> savedReportRows.filter { it.hasOverdue() }
+        }
+        rows.map { row -> DueCustomer(row = row, saved = savedNos[row.customerNo]) }
+            .sortedWith(
+                compareByDescending<DueCustomer> { it.row.dueAbove90 }
+                    .thenByDescending { it.row.overdue31Plus }
+                    .thenByDescending { it.row.totalOutstanding }
+                    .thenBy { it.row.customerName.lowercase() }
+            )
+    }
+
+    val filteredDue = remember(baseDueCustomers, state.searchQuery, state.cityFilter, state.asmFilter, state.hideSentToday, state.hideSkippedToday, state.skippedToday) {
+        baseDueCustomers.filter { item ->
             matchesFilters(item.row) &&
                 (!state.hideSentToday || !Formatters.isSentToday(item.saved?.lastSentTimestamp)) &&
                 (!state.hideSkippedToday || !state.skippedToday.contains(item.customerNo))
@@ -229,14 +253,21 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
     val filteredAll = remember(allRows, state.searchQuery, state.cityFilter, state.asmFilter, state.savedCustomers) {
         allRows.filter { matchesFilters(it) }
             .sortedWith(compareBy<CustomerRow> { !savedByNo.containsKey(it.customerNo) }
-                .thenByDescending { it.total31To90 }
+                .thenByDescending { it.overdue31Plus }
+                .thenByDescending { it.totalOutstanding }
                 .thenBy { it.customerName.lowercase() })
     }
 
     val selectedDueItems = remember(filteredDue, state.selectedCustomerNos) {
         filteredDue.filter { state.selectedCustomerNos.contains(it.customerNo) }
     }
-    val selectedTotal = remember(selectedDueItems) { selectedDueItems.sumOf { it.row.total31To90 } }
+    val selectedTotal = remember(selectedDueItems, bucket) {
+        when (bucket) {
+            "notdue" -> selectedDueItems.sumOf { it.row.notDue0To30 }
+            "all" -> selectedDueItems.sumOf { it.row.totalOutstanding }
+            else -> selectedDueItems.sumOf { it.row.overdue31Plus }
+        }
+    }
     val nextPending = remember(selectedDueItems) { selectedDueItems.firstOrNull { it.phoneNumber != null } }
 
     // Contact link confirmation
@@ -367,7 +398,9 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
             item {
                 SummaryCard(
                     totalDedicated = state.savedCustomers.size,
-                    totalDue = totalDue,
+                    totalNotDue = totalNotDue,
+                    totalOverdue = totalOverdue,
+                    totalOutstanding = totalOutstanding,
                     sentToday = sentToday,
                     onUpload = { excelPicker.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-excel", "*/*")) }
                 )
@@ -395,8 +428,21 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
 
             if (state.selectedTab == 0) {
                 item {
+                    BucketTiles(
+                        selected = bucket,
+                        notDueAmount = totalNotDue,
+                        overdueAmount = totalOverdue,
+                        totalAmount = totalOutstanding,
+                        notDueCount = savedReportRows.count { it.notDue0To30 > 0.0 && !it.hasOverdue() },
+                        overdueCount = savedReportRows.count { it.hasOverdue() },
+                        totalCount = savedReportRows.count { it.hasAnyOutstanding() },
+                        onSelect = { bucket = it }
+                    )
+                }
+                item {
                     DailyDueActions(
                         hasReport = state.reportRows.isNotEmpty(),
+                        bucket = bucket,
                         selectedCount = state.selectedCustomerNos.size,
                         selectedTotal = selectedTotal,
                         selectableCount = filteredDue.count { it.phoneNumber != null },
@@ -413,7 +459,14 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
                 if (state.reportRows.isEmpty()) {
                     item { EmptyState("Upload today's Excel report to see your dedicated customers with dues.") }
                 } else if (filteredDue.isEmpty()) {
-                    item { EmptyState("No matching dedicated customers with 31–90 day due. Try clearing filters or toggles.") }
+                    item {
+                        val msg = when (bucket) {
+                            "notdue" -> "No saved customers with 0–30 day amount (not due yet) in this report."
+                            "all" -> "No saved customers with outstanding amount in this report."
+                            else -> "No saved customers with 31+ day overdue. Try another tile or clear filters."
+                        }
+                        EmptyState(msg)
+                    }
                 } else {
                     items(filteredDue, key = { "due_${it.customerNo}" }) { item ->
                         DueCustomerCard(
@@ -535,7 +588,9 @@ private fun ManualPhoneDialog(
 @Composable
 private fun SummaryCard(
     totalDedicated: Int,
-    totalDue: Double,
+    totalNotDue: Double,
+    totalOverdue: Double,
+    totalOutstanding: Double,
     sentToday: Int,
     onUpload: () -> Unit,
 ) {
@@ -560,7 +615,7 @@ private fun SummaryCard(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Today's Overview", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                        Text("31–90 days overdue only", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Dedicated customers in this report • Sent today: $sentToday", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     FilledTonalButton(onClick = onUpload) {
                         Icon(Icons.Default.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -570,10 +625,16 @@ private fun SummaryCard(
                 }
                 Spacer(Modifier.height(14.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    StatBox("Dedicated", totalDedicated.toString(), Modifier.weight(1f), MaterialTheme.colorScheme.primary)
-                    StatBox("31–90 Due", Formatters.inr(totalDue), Modifier.weight(1.45f), Color(0xFFC62828))
-                    StatBox("Sent Today", sentToday.toString(), Modifier.weight(1f), Color(0xFF1B6B3A))
+                    StatBox("0–30 Days\n(Not due)", Formatters.inr(totalNotDue), Modifier.weight(1f), Color(0xFF2E7D32))
+                    StatBox("31–90+ Days\n(Overdue)", Formatters.inr(totalOverdue), Modifier.weight(1f), Color(0xFFC62828))
+                    StatBox("Total\nOutstanding", Formatters.inr(totalOutstanding), Modifier.weight(1f), MaterialTheme.colorScheme.primary)
                 }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Dedicated: $totalDedicated  •  Overdue includes 31–45, 46–60, 61–90 and Above 90 days",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }
@@ -670,8 +731,98 @@ private fun FilterDropdown(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
+private fun BucketTiles(
+    selected: String,
+    notDueAmount: Double,
+    overdueAmount: Double,
+    totalAmount: Double,
+    notDueCount: Int,
+    overdueCount: Int,
+    totalCount: Int,
+    onSelect: (String) -> Unit,
+) {
+    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Buckets (tap to view / send)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+            BucketTile(
+                title = "0–30 Days",
+                subtitle = "Not due yet",
+                amount = Formatters.inr(notDueAmount),
+                count = "$notDueCount customers",
+                selected = selected == "notdue",
+                accent = Color(0xFF2E7D32),
+                onClick = { onSelect("notdue") },
+                modifier = Modifier.weight(1f)
+            )
+            BucketTile(
+                title = "31–Above 90",
+                subtitle = "Overdue",
+                amount = Formatters.inr(overdueAmount),
+                count = "$overdueCount customers",
+                selected = selected == "overdue",
+                accent = Color(0xFFC62828),
+                onClick = { onSelect("overdue") },
+                modifier = Modifier.weight(1f)
+            )
+        }
+        BucketTile(
+            title = "Total Outstanding",
+            subtitle = "0–30 + 31–Above 90",
+            amount = Formatters.inr(totalAmount),
+            count = "$totalCount customers",
+            selected = selected == "all",
+            accent = MaterialTheme.colorScheme.primary,
+            onClick = { onSelect("all") },
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+@Composable
+private fun BucketTile(
+    title: String,
+    subtitle: String,
+    amount: String,
+    count: String,
+    selected: Boolean,
+    accent: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val border = if (selected) accent else Color.Transparent
+    ElevatedCard(
+        onClick = onClick,
+        modifier = modifier,
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.elevatedCardColors(
+            containerColor = if (selected) accent.copy(alpha = 0.10f) else MaterialTheme.colorScheme.surface
+        )
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(accent))
+                Spacer(Modifier.width(8.dp))
+                Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = accent)
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(10.dp))
+            Text(amount, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(2.dp))
+            Text(count, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (selected) {
+                Spacer(Modifier.height(6.dp))
+                Text("Selected", style = MaterialTheme.typography.labelSmall, color = accent, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
 private fun DailyDueActions(
     hasReport: Boolean,
+    bucket: String,
     selectedCount: Int,
     selectedTotal: Double,
     selectableCount: Int,
@@ -683,9 +834,14 @@ private fun DailyDueActions(
     onSelectUnsent: () -> Unit,
     onClear: () -> Unit,
 ) {
+    val bucketLabel = when (bucket) {
+        "notdue" -> "0–30 days (not due yet)"
+        "all" -> "total outstanding"
+        else -> "31–Above 90 days (overdue)"
+    }
     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
-            "Daily list shows only your saved dedicated customers with 31–90 day due in today's report.",
+            "Showing $bucketLabel for your saved dedicated customers. Tap a tile to switch bucket. Send uses the correct message (urgent when Above 90 days is due).",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -704,7 +860,7 @@ private fun DailyDueActions(
                     Icon(Icons.Default.DoneAll, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        "$selectedCount selected • ${Formatters.inr(selectedTotal)}",
+                        "$selectedCount selected • ${Formatters.inr(selectedTotal)} (${when(bucket){"notdue"->"0–30"; "all"->"total"; else->"31–90+"}})",
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSecondaryContainer
@@ -811,29 +967,7 @@ private fun DueCustomerCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Spacer(Modifier.height(10.dp))
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = Color(0xFFFFEBEE).copy(alpha = 0.7f)
-                ) {
-                    Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Overdue (31–90 days)", style = MaterialTheme.typography.labelSmall, color = Color(0xFF8E0000))
-                            Text(
-                                Formatters.inr(row.total31To90),
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = Color(0xFFC62828)
-                            )
-                        }
-                        if (hasPhone) {
-                            FilledTonalButton(onClick = onSend) {
-                                Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("WhatsApp")
-                            }
-                        }
-                    }
-                }
+                DueAmountBlock(row = row, hasPhone = hasPhone, onSend = onSend)
 
                 Spacer(Modifier.height(10.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -921,12 +1055,15 @@ private fun AllCustomerCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(Modifier.height(8.dp))
-            Text(
-                "Due (31–90d): ${Formatters.inr(row.total31To90)}",
-                style = MaterialTheme.typography.bodyLarge,
-                color = if (row.total31To90 > 0) Color(0xFFC62828) else MaterialTheme.colorScheme.onSurfaceVariant,
-                fontWeight = FontWeight.Bold
-            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("0–30: ${Formatters.inr(row.notDue0To30)}", style = MaterialTheme.typography.bodySmall, color = Color(0xFF2E7D32), fontWeight = FontWeight.SemiBold)
+                Text("31–90+: ${Formatters.inr(row.overdue31Plus)}", style = MaterialTheme.typography.bodySmall, color = Color(0xFFC62828), fontWeight = FontWeight.SemiBold)
+                Text("Total: ${Formatters.inr(row.totalOutstanding)}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+            }
+            if (row.hasAbove90()) {
+                Spacer(Modifier.height(4.dp))
+                SmallPill("Above 90: ${Formatters.inr(row.dueAbove90)} (urgent)", bg = Color(0xFFFFEBEE), fg = Color(0xFFC62828))
+            }
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (saved?.phoneNumber != null) {
@@ -1039,5 +1176,92 @@ private fun dialNumber(context: Context, phone91Digits: String) {
     val intent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$number"))
     runCatching { context.startActivity(intent) }.onFailure {
         Toast.makeText(context, "Could not open dialer.", Toast.LENGTH_SHORT).show()
+    }
+}
+
+@Composable
+private fun DueAmountBlock(row: CustomerRow, hasPhone: Boolean, onSend: () -> Unit) {
+    val isUrgent = row.hasAbove90()
+    val bg = when {
+        isUrgent -> Color(0xFFFFEBEE)
+        row.hasOverdue() -> Color(0xFFFFF3E0)
+        else -> Color(0xFFE8F5E9)
+    }
+    val accent = when {
+        isUrgent -> Color(0xFFC62828)
+        row.hasOverdue() -> Color(0xFFEF6C00)
+        else -> Color(0xFF2E7D32)
+    }
+    Surface(shape = RoundedCornerShape(14.dp), color = bg.copy(alpha = 0.75f)) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        when {
+                            isUrgent -> "Overdue (31–Above 90) • URGENT"
+                            row.hasOverdue() -> "Overdue (31–Above 90)"
+                            else -> "Not due yet (0–30 days)"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = accent,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        Formatters.inr(
+                            when {
+                                row.hasOverdue() -> row.overdue31Plus
+                                else -> row.notDue0To30
+                            }
+                        ),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = accent
+                    )
+                }
+                if (hasPhone) {
+                    FilledTonalButton(onClick = onSend) {
+                        Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("WhatsApp")
+                    }
+                }
+            }
+
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MiniAmount("0–15", row.due0To15, Modifier.weight(1f))
+                MiniAmount("16–30", row.due16To30, Modifier.weight(1f))
+                MiniAmount("31–45", row.due31To45, Modifier.weight(1f))
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MiniAmount("46–60", row.due46To60, Modifier.weight(1f))
+                MiniAmount("61–90", row.due61To90, Modifier.weight(1f))
+                MiniAmount("90+", row.dueAbove90, Modifier.weight(1f), highlight = row.dueAbove90 > 0)
+            }
+            HorizontalDivider(color = accent.copy(alpha = 0.2f))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Total outstanding", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                Text(Formatters.inr(row.totalOutstanding), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = accent)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiniAmount(label: String, value: Double, modifier: Modifier = Modifier, highlight: Boolean = false) {
+    val color = when {
+        highlight && value > 0 -> Color(0xFFC62828)
+        value > 0 -> MaterialTheme.colorScheme.onSurface
+        else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+    }
+    Column(modifier = modifier) {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            Formatters.inr(value),
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = if (value > 0) FontWeight.SemiBold else FontWeight.Normal,
+            color = color,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
