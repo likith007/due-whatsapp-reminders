@@ -13,6 +13,7 @@ import kotlinx.coroutines.withContext
 class CustomerRepository(context: Context) {
     private val dao = AppDatabase.get(context).savedCustomerDao()
     private val backupManager = BackupManager(context)
+    private val reportCache = ReportCache(context)
     private val appContext = context.applicationContext
 
     fun observeSaved(): Flow<List<SavedCustomer>> = dao.observeAll()
@@ -29,6 +30,14 @@ class CustomerRepository(context: Context) {
 
     suspend fun parseExcel(uri: Uri): List<CustomerRow> = withContext(Dispatchers.IO) {
         ExcelParser.parseFromUri(appContext, uri)
+    }
+
+    suspend fun saveLastReport(fileName: String?, rows: List<CustomerRow>) = withContext(Dispatchers.IO) {
+        reportCache.save(fileName, rows)
+    }
+
+    suspend fun loadLastReport(): CachedReport? = withContext(Dispatchers.IO) {
+        reportCache.load()
     }
 
     suspend fun exportBackup(uri: Uri): Int = withContext(Dispatchers.IO) {

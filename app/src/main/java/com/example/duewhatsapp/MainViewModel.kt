@@ -144,6 +144,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UiState())
 
+    init {
+        restoreLastReport()
+    }
+
+    private fun restoreLastReport() {
+        viewModelScope.launch {
+            val cached = runCatching { repo.loadLastReport() }.getOrNull() ?: return@launch
+            if (cached.rows.isNotEmpty()) {
+                reportRows.value = cached.rows
+                lastReportName.value = cached.fileName ?: "Last report"
+                val validNos = cached.rows.filter { it.hasAnyOutstanding() }.map { it.customerNo }.toSet()
+                selectedCustomerNos.value = selectedCustomerNos.value.intersect(validNos)
+                message.value = "Loaded last report (${cached.rows.size} customers)."
+            }
+        }
+    }
+
     fun onSearchQueryChange(v: String) { searchQuery.value = v }
     fun onCityFilterChange(v: String) {
         cityFilter.value = v
@@ -172,6 +189,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val validNos = rows.filter { it.hasAnyOutstanding() }.map { it.customerNo }.toSet()
                 selectedCustomerNos.value = selectedCustomerNos.value.intersect(validNos)
                 skippedToday.value = loadSkippedToday()
+                runCatching { repo.saveLastReport(lastReportName.value, rows) }
                 message.value = "Report loaded. ${rows.size} customers found with amount."
             } catch (e: Exception) {
                 error.value = "Could not read Excel: ${e.message ?: "unknown error"}"
