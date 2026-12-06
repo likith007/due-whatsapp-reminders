@@ -57,6 +57,7 @@ import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.filled.Visibility
@@ -120,6 +121,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.duewhatsapp.data.db.SavedCustomer
 import com.example.duewhatsapp.data.model.CustomerRow
 import com.example.duewhatsapp.ui.theme.DueTheme
+import com.example.duewhatsapp.ui.theme.ThemeMode
 import com.example.duewhatsapp.util.Formatters
 import com.example.duewhatsapp.util.MessageBuilder
 import kotlinx.coroutines.launch
@@ -134,10 +136,22 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) {
             handleIncomingIntent(intent)
         }
+        val prefs = getSharedPreferences("ui_prefs", MODE_PRIVATE)
+        val initialMode = ThemeMode.valueOf(prefs.getString("theme_mode", ThemeMode.DARK.name) ?: ThemeMode.DARK.name)
         setContent {
-            DueTheme {
+            var themeMode by rememberSaveable { mutableStateOf(initialMode.name) }
+            val mode = runCatching { ThemeMode.valueOf(themeMode) }.getOrElse { ThemeMode.DARK }
+            DueTheme(mode = mode) {
                 val state by vm.uiState.collectAsStateWithLifecycle()
-                DueAppScreen(state = state, vm = vm)
+                DueAppScreen(
+                    state = state,
+                    vm = vm,
+                    themeMode = mode,
+                    onThemeModeChange = {
+                        themeMode = it.name
+                        prefs.edit().putString("theme_mode", it.name).apply()
+                    }
+                )
             }
         }
     }
@@ -173,7 +187,12 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun DueAppScreen(state: UiState, vm: MainViewModel) {
+fun DueAppScreen(
+    state: UiState,
+    vm: MainViewModel,
+    themeMode: ThemeMode = ThemeMode.DARK,
+    onThemeModeChange: (ThemeMode) -> Unit = {},
+) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val snackbar = remember { SnackbarHostState() }
@@ -279,7 +298,7 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
             title = { Text("Save this number?", fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Please check details before saving.", style = MaterialTheme.typography.bodyLarge, color = Color(0xFF33463D))
+                    Text("Please check details before saving.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(4.dp))
                     InfoLine("Name", pending.customerName)
                     InfoLine("Code", pending.customerNo)
@@ -312,6 +331,50 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
         )
     }
 
+    var showSettings by remember { mutableStateOf(false) }
+    if (showSettings) {
+        SettingsDialog(
+            currentMode = themeMode,
+            onDismiss = { showSettings = false },
+            onModeChange = { onThemeModeChange(it); }
+        )
+    }
+
+    var pendingSend by remember { mutableStateOf<DueCustomer?>(null) }
+    val pendingSendItem = pendingSend
+    if (pendingSendItem != null) {
+        val phone = pendingSendItem.phoneNumber
+        val msg = MessageBuilder.build(pendingSendItem.row)
+        AlertDialog(
+            onDismissRequest = { pendingSend = null },
+            icon = { Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null) },
+            title = { Text("Send WhatsApp reminder?", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("${pendingSendItem.row.customerName} (${pendingSendItem.row.customerNo})", fontWeight = FontWeight.SemiBold)
+                    Text("Number: ${Formatters.displayPhone(phone ?: "")}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f), shape = RoundedCornerShape(12.dp)) {
+                        Text(msg, modifier = Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
+                    }
+                    Text("WhatsApp will open. You press Send there.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    if (phone.isNullOrBlank()) {
+                        Toast.makeText(context, "Mobile number not saved.", Toast.LENGTH_SHORT).show()
+                    } else {
+                        sendWhatsApp(context, phone, msg)
+                        vm.markSent(pendingSendItem.customerNo)
+                        vm.deselect(pendingSendItem.customerNo)
+                    }
+                    pendingSend = null
+                }) { Text("Open WhatsApp") }
+            },
+            dismissButton = { TextButton(onClick = { pendingSend = null }) { Text("Cancel") } }
+        )
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -334,6 +397,7 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
                 actions = {
                     IconButton(onClick = { exportBackupLauncher.launch("due_whatsapp_backup.json") }) { Icon(Icons.Default.FileDownload, contentDescription = "Backup") }
                     IconButton(onClick = { importBackupLauncher.launch(arrayOf("application/json", "text/*", "*/*")) }) { Icon(Icons.Default.Restore, contentDescription = "Restore backup") }
+                    IconButton(onClick = { showSettings = true }) { Icon(Icons.Default.Settings, contentDescription = "Settings") }
                 }
             )
         },
@@ -343,25 +407,16 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
                 ExtendedFloatingActionButton(
                     onClick = {
                         val item = nextPending ?: return@ExtendedFloatingActionButton
-                        val phone = item.phoneNumber ?: return@ExtendedFloatingActionButton
-                        sendWhatsApp(context, phone, MessageBuilder.build(item.row))
-                        vm.markSent(item.customerNo)
-                        vm.deselect(item.customerNo)
-                        val remaining = selectedDueItems.count { it.customerNo != item.customerNo && !it.phoneNumber.isNullOrBlank() }
-                        Toast.makeText(
-                            context,
-                            if (remaining > 0) "Opened WhatsApp for ${item.row.customerName}. $remaining left." else "Opened WhatsApp for ${item.row.customerName}.",
-                            Toast.LENGTH_SHORT
-                        ).show()
+                        pendingSend = item
                     },
-                    containerColor = Color(0xFF1F8F4E),
-                    contentColor = Color.White,
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
                     icon = { Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null) },
                     text = { Text("Send Next (${selectedDueItems.count { !it.phoneNumber.isNullOrBlank() }})") }
                 )
             }
         },
-        containerColor = Color(0xFFF4F7F5)
+        containerColor = MaterialTheme.colorScheme.background
     ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
@@ -392,8 +447,8 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
             }
 
             item {
-                Surface(color = Color.White, shadowElevation = 1.dp) {
-                    TabRow(selectedTabIndex = state.selectedTab, containerColor = Color.White) {
+                Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 1.dp) {
+                    TabRow(selectedTabIndex = state.selectedTab, containerColor = MaterialTheme.colorScheme.surface) {
                         Tab(
                             selected = state.selectedTab == 0,
                             onClick = { vm.onTabChange(0) },
@@ -435,12 +490,7 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
                         onSendNext = {
                             val item = nextPending
                             if (item == null) Toast.makeText(context, "Select at least one customer with mobile number.", Toast.LENGTH_SHORT).show()
-                            else {
-                                val phone = item.phoneNumber!!
-                                sendWhatsApp(context, phone, MessageBuilder.build(item.row))
-                                vm.markSent(item.customerNo)
-                                vm.deselect(item.customerNo)
-                            }
+                            else pendingSend = item
                         }
                     )
                 }
@@ -480,7 +530,7 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
                             onSend = {
                                 val phone = item.phoneNumber
                                 if (phone.isNullOrBlank()) Toast.makeText(context, "Mobile number not saved. Add number first.", Toast.LENGTH_SHORT).show()
-                                else { sendWhatsApp(context, phone, MessageBuilder.build(item.row)); vm.markSent(item.customerNo) }
+                                else pendingSend = item
                             },
                             onCall = {
                                 val phone = item.phoneNumber
@@ -530,7 +580,7 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
                             onSend = {
                                 val phone = saved?.phoneNumber
                                 if (phone == null) Toast.makeText(context, "Add mobile number first.", Toast.LENGTH_SHORT).show()
-                                else { sendWhatsApp(context, phone, MessageBuilder.build(row)); vm.markSent(row.customerNo) }
+                                else pendingSend = DueCustomer(row = row, saved = saved)
                             },
                             onCopyPhone = { saved?.phoneNumber?.let { clipboard.setText(AnnotatedString(Formatters.displayPhone(it))); Toast.makeText(context, "Number copied", Toast.LENGTH_SHORT).show() } }
                         )
@@ -602,11 +652,11 @@ private fun SimpleStepCard(hasReport: Boolean, savedCount: Int, onUpload: () -> 
     Card(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Simple Steps", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = Color(0xFF163B2A))
+            Text("Simple Steps", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onSurface)
             StepRow("1", "Upload today's Excel (or Share to this app)", done = hasReport)
             StepRow("2", "Add customer mobile numbers (one time)", done = savedCount > 0)
             StepRow("3", "Select list, select customers, press Send Next", done = false)
@@ -627,13 +677,13 @@ private fun SimpleStepCard(hasReport: Boolean, savedCount: Int, onUpload: () -> 
 private fun StepRow(no: String, text: String, done: Boolean) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
-            modifier = Modifier.size(28.dp).clip(CircleShape).background(if (done) Color(0xFF1F8F4E) else Color(0xFFDDE7E1)),
+            modifier = Modifier.size(28.dp).clip(CircleShape).background(if (done) MaterialTheme.colorScheme.primary else Color(0xFFDDE7E1)),
             contentAlignment = Alignment.Center
         ) {
             Text(no, color = if (done) Color.White else Color(0xFF234235), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.width(10.dp))
-        Text(text, style = MaterialTheme.typography.bodyLarge, color = Color(0xFF234235))
+        Text(text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
     }
 }
 
@@ -647,12 +697,12 @@ private fun SummaryTiles(
 ) {
     Column(modifier = Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-            BigStatTile("0–30 Days\nNot due yet", Formatters.inr(totalNotDue), Color(0xFFEAF7EE), Color(0xFF1F7A45), Modifier.weight(1f))
-            BigStatTile("31+ Days\nOverdue", Formatters.inr(totalOverdue), Color(0xFFFDECEC), Color(0xFFC62828), Modifier.weight(1f))
+            BigStatTile("0–30 Days\nNot due yet", Formatters.inr(totalNotDue), Color(0xFF1F7A45).copy(alpha=0.12f), Color(0xFF1F7A45), Modifier.weight(1f))
+            BigStatTile("31+ Days\nOverdue", Formatters.inr(totalOverdue), Color(0xFFC62828).copy(alpha=0.10f), Color(0xFFC62828), Modifier.weight(1f))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-            BigStatTile("Total\nOutstanding", Formatters.inr(totalOutstanding), Color(0xFFEAF2FF), Color(0xFF0D47A1), Modifier.weight(1f))
-            BigStatTile("Sent Today", "$sentToday / $totalDedicated", Color(0xFFFFF8E6), Color(0xFF8A5A00), Modifier.weight(1f))
+            BigStatTile("Total\nOutstanding", Formatters.inr(totalOutstanding), Color(0xFF0D47A1).copy(alpha=0.10f), Color(0xFF0D47A1), Modifier.weight(1f))
+            BigStatTile("Sent Today", "$sentToday / $totalDedicated", MaterialTheme.colorScheme.tertiaryContainer.copy(alpha=0.45f), Color(0xFF8A5A00), Modifier.weight(1f))
         }
     }
 }
@@ -666,7 +716,7 @@ private fun BigStatTile(title: String, value: String, bg: Color, fg: Color, modi
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall, color = Color(0xFF284236), fontWeight = FontWeight.SemiBold)
+            Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(8.dp))
             Text(value, style = MaterialTheme.typography.headlineSmall, color = fg, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -685,7 +735,7 @@ private fun BucketTiles(
     onSelect: (String) -> Unit,
 ) {
     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Choose List", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = Color(0xFF163B2A))
+        Text("Choose List", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onSurface)
         BucketTile(
             title = "31+ Days Overdue",
             subtitle = "Send reminder now (includes Above 90 days)",
@@ -693,7 +743,7 @@ private fun BucketTiles(
             count = "$overdueCount customers",
             selected = selected == "overdue",
             accent = Color(0xFFC62828),
-            bg = Color(0xFFFDECEC),
+            bg = Color(0xFFC62828).copy(alpha=0.10f),
             onClick = { onSelect("overdue") },
             modifier = Modifier.fillMaxWidth()
         )
@@ -705,7 +755,7 @@ private fun BucketTiles(
                 count = "$notDueCount customers",
                 selected = selected == "notdue",
                 accent = Color(0xFF1F7A45),
-                bg = Color(0xFFEAF7EE),
+                bg = Color(0xFF1F7A45).copy(alpha=0.12f),
                 onClick = { onSelect("notdue") },
                 modifier = Modifier.weight(1f)
             )
@@ -716,7 +766,7 @@ private fun BucketTiles(
                 count = "$totalCount customers",
                 selected = selected == "all",
                 accent = Color(0xFF0D47A1),
-                bg = Color(0xFFEAF2FF),
+                bg = Color(0xFF0D47A1).copy(alpha=0.10f),
                 onClick = { onSelect("all") },
                 modifier = Modifier.weight(1f)
             )
@@ -747,13 +797,13 @@ private fun BucketTile(
         Column(modifier = Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = accent, modifier = Modifier.weight(1f))
-                if (selected) SmallPill("SELECTED", Color.White, accent)
+                if (selected) SmallPill("SELECTED", accent.copy(alpha=0.15f), accent)
             }
             Spacer(Modifier.height(4.dp))
-            Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = Color(0xFF3D4E46))
+            Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(10.dp))
             Text(amount, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, color = accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(count, style = MaterialTheme.typography.bodyMedium, color = Color(0xFF3D4E46), fontWeight = FontWeight.Medium)
+            Text(count, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Medium)
         }
     }
 }
@@ -780,12 +830,12 @@ private fun DailyActionsCard(
     Card(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Send from: $bucketLabel", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color(0xFF163B2A))
-            Text("Simple: Select customers, then press GREEN button.", style = MaterialTheme.typography.bodyMedium, color = Color(0xFF3D4E46))
+            Text("Send from: $bucketLabel", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+            Text("Simple: Select customers, then press GREEN button.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(
                     selected = hideSentToday,
@@ -810,23 +860,23 @@ private fun DailyActionsCard(
                     enabled = selectedCount > 0,
                     modifier = Modifier.weight(1f).height(50.dp),
                     shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1F8F4E), contentColor = Color.White)
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
                 ) {
                     Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null)
                     Spacer(Modifier.width(6.dp))
                     Text("Send Next")
                 }
             }
-            Surface(color = Color(0xFFF3F7F4), shape = RoundedCornerShape(12.dp)) {
+            Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha=0.45f), shape = RoundedCornerShape(12.dp)) {
                 Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         "Selected: $selectedCount\nAmount: ${Formatters.inr(selectedTotal)}",
                         style = MaterialTheme.typography.bodyLarge,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF163B2A),
+                        color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.weight(1f)
                     )
-                    Text("$selectableCount\nwith number", style = MaterialTheme.typography.bodyMedium, color = Color(0xFF3D4E46))
+                    Text("$selectableCount\nwith number", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -898,11 +948,11 @@ private fun SetupHelpCard(hasReport: Boolean) {
     Card(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
         shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF8E6))
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha=0.45f))
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Add / Manage Numbers", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color(0xFF6B4700))
-            Text("1. Find customer by name or code.\n2. Press 'Add Number'.\n3. Pick from contacts or type number.\n4. Check details and Save.", style = MaterialTheme.typography.bodyMedium, color = Color(0xFF5A430F))
+            Text("Add / Manage Numbers", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+            Text("1. Find customer by name or code.\n2. Press 'Add Number'.\n3. Pick from contacts or type number.\n4. Check details and Save.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (!hasReport) Text("Upload Excel report first.", color = Color(0xFFB71C1C), fontWeight = FontWeight.SemiBold)
         }
     }
@@ -913,12 +963,12 @@ private fun EmptyState(message: String) {
     Card(
         modifier = Modifier.fillMaxWidth().padding(16.dp),
         shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White)
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Column(modifier = Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(Icons.Default.Search, contentDescription = null, tint = Color(0xFF60756B), modifier = Modifier.size(28.dp))
             Spacer(Modifier.height(10.dp))
-            Text(message, style = MaterialTheme.typography.bodyLarge, color = Color(0xFF33463D), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            Text(message, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         }
     }
 }
@@ -992,7 +1042,7 @@ private fun CodeBadge(code: String) {
             text = "Code: $code",
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
             style = MaterialTheme.typography.labelLarge,
-            color = Color(0xFF234235),
+            color = MaterialTheme.colorScheme.onSurface,
             fontWeight = FontWeight.Bold
         )
     }
@@ -1051,34 +1101,35 @@ private fun DueCustomerCard(
     Card(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 7.dp).animateContentSize(),
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        border = if (selected) androidx.compose.foundation.BorderStroke(2.dp, Color(0xFF1F8F4E)) else null
+        border = if (selected) androidx.compose.foundation.BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.Top) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(row.customerName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = Color(0xFF163B2A))
+                    Text(row.customerName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onSurface)
                     Spacer(Modifier.height(6.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         CodeBadge(row.customerNo)
-                        if (urgent) SmallPill("ABOVE 90 DAYS", Color(0xFFFDECEC), Color(0xFFC62828))
-                        if (Formatters.isSentToday(saved?.lastSentTimestamp)) SmallPill("SENT TODAY", Color(0xFFEAF7EE), Color(0xFF1F7A45), Icons.Default.CheckCircle)
+                        if (urgent) SmallPill("ABOVE 90 DAYS", Color(0xFFC62828).copy(alpha=0.10f), Color(0xFFC62828))
+                        if (Formatters.isSentToday(saved?.lastSentTimestamp)) SmallPill("SENT TODAY", Color(0xFF1F7A45).copy(alpha=0.12f), Color(0xFF1F7A45), Icons.Default.CheckCircle)
                         if (skippedToday) SmallPill("SKIPPED", Color(0xFFFFF3E0), Color(0xFF8A5A00))
                     }
                     Spacer(Modifier.height(6.dp))
-                    Text("${row.city.ifBlank { "-" }}  •  ${row.asmName.ifBlank { "-" }}", style = MaterialTheme.typography.bodyMedium, color = Color(0xFF42554C))
+                    Text("${row.city.ifBlank { "-" }}  •  ${row.asmName.ifBlank { "-" }}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Select", style = MaterialTheme.typography.labelMedium, color = Color(0xFF42554C), fontWeight = FontWeight.Bold)
-                    Checkbox(checked = selected, onCheckedChange = { if (hasPhone) onToggleSelect() }, enabled = hasPhone)
+                    Text("Select", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
+                    Checkbox(checked = selected, onCheckedChange = { _ -> if (hasPhone) onToggleSelect() }, enabled = hasPhone)
+                    if (!hasPhone) Text("Add number", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
                 }
             }
 
             Spacer(Modifier.height(10.dp))
             Surface(color = primaryColor.copy(alpha = 0.08f), shape = RoundedCornerShape(14.dp)) {
                 Column(modifier = Modifier.padding(12.dp)) {
-                    Text(primaryLabel, style = MaterialTheme.typography.bodyMedium, color = Color(0xFF33463D), fontWeight = FontWeight.SemiBold)
+                    Text(primaryLabel, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
                     Text(Formatters.inr(primaryAmount), style = MaterialTheme.typography.headlineMedium, color = primaryColor, fontWeight = FontWeight.ExtraBold)
                     Spacer(Modifier.height(8.dp))
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1095,18 +1146,18 @@ private fun DueCustomerCard(
 
             Spacer(Modifier.height(10.dp))
             if (hasPhone) {
-                Surface(color = Color(0xFFF3F7F4), shape = RoundedCornerShape(12.dp)) {
+                Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha=0.45f), shape = RoundedCornerShape(12.dp)) {
                     Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.Phone, contentDescription = null, tint = Color(0xFF1F7A45))
                         Spacer(Modifier.width(8.dp))
-                        Text(Formatters.displayPhone(saved!!.phoneNumber), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color(0xFF163B2A), modifier = Modifier.weight(1f))
+                        Text(Formatters.displayPhone(saved!!.phoneNumber), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
                         IconButton(onClick = onCopyPhone) { Icon(Icons.Default.ContentCopy, contentDescription = "Copy number") }
                     }
                 }
             } else {
-                Surface(color = Color(0xFFFFF8E6), shape = RoundedCornerShape(12.dp)) {
+                Surface(color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha=0.45f), shape = RoundedCornerShape(12.dp)) {
                     Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("No mobile number saved", style = MaterialTheme.typography.bodyLarge, color = Color(0xFF6B4700), fontWeight = FontWeight.SemiBold)
+                        Text("No mobile number saved", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -1118,7 +1169,7 @@ private fun DueCustomerCard(
                     enabled = hasPhone,
                     modifier = Modifier.weight(1f).height(50.dp),
                     shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1F8F4E), contentColor = Color.White)
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
                 ) {
                     Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null)
                     Spacer(Modifier.width(6.dp))
@@ -1132,13 +1183,13 @@ private fun DueCustomerCard(
             }
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                OutlinedButton(onClick = onPickContact, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) { Text("Pick Contact") }
-                OutlinedButton(onClick = onManualPhone, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) { Text("Type Number") }
+                OutlinedButton(onClick = onPickContact, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) { Text("Change Contact") }
+                OutlinedButton(onClick = onPickContact, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) { Text("Change Contact") }
+                OutlinedButton(onClick = onManualPhone, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) { Text("Edit Number") }
             }
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onToggleSkip) { Text(if (skippedToday) "Unskip" else "Skip for today") }
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = onRemove) { Text("Remove", color = MaterialTheme.colorScheme.error) }
+                TextButton(onClick = onRemove) { Text("Remove from My List", color = MaterialTheme.colorScheme.error) }
             }
         }
     }
@@ -1147,8 +1198,8 @@ private fun DueCustomerCard(
 @Composable
 private fun AmountMini(label: String, value: Double, modifier: Modifier = Modifier, color: Color) {
     Column(modifier = modifier) {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = Color(0xFF42554C), fontWeight = FontWeight.Medium)
-        Text(Formatters.inr(value), style = MaterialTheme.typography.titleSmall, color = if (value > 0) color else Color(0xFF6A7A72), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Medium)
+        Text(Formatters.inr(value), style = MaterialTheme.typography.titleSmall, color = if (value > 0) color else MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -1167,22 +1218,22 @@ private fun AllCustomerCard(
     Card(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 7.dp).animateContentSize(),
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.Top) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(row.customerName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = Color(0xFF163B2A))
+                    Text(row.customerName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onSurface)
                     Spacer(Modifier.height(6.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         CodeBadge(row.customerNo)
-                        if (saved != null) SmallPill("NUMBER SAVED", Color(0xFFEAF7EE), Color(0xFF1F7A45), Icons.Default.CheckCircle)
-                        else SmallPill("NO NUMBER", Color(0xFFFFF8E6), Color(0xFF8A5A00))
-                        if (row.hasAbove90()) SmallPill("ABOVE 90", Color(0xFFFDECEC), Color(0xFFC62828))
+                        if (saved != null) SmallPill("NUMBER SAVED", Color(0xFF1F7A45).copy(alpha=0.12f), Color(0xFF1F7A45), Icons.Default.CheckCircle)
+                        else SmallPill("NO NUMBER", MaterialTheme.colorScheme.tertiaryContainer.copy(alpha=0.35f), MaterialTheme.colorScheme.onSurface)
+                        if (row.hasAbove90()) SmallPill("ABOVE 90", Color(0xFFC62828).copy(alpha=0.10f), Color(0xFFC62828))
                     }
                     Spacer(Modifier.height(6.dp))
-                    Text("${row.city.ifBlank { "-" }}  •  ${row.asmName.ifBlank { "-" }}", style = MaterialTheme.typography.bodyMedium, color = Color(0xFF42554C))
+                    Text("${row.city.ifBlank { "-" }}  •  ${row.asmName.ifBlank { "-" }}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -1194,11 +1245,11 @@ private fun AllCustomerCard(
 
             Spacer(Modifier.height(10.dp))
             if (saved?.phoneNumber != null) {
-                Surface(color = Color(0xFFF3F7F4), shape = RoundedCornerShape(12.dp)) {
+                Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha=0.45f), shape = RoundedCornerShape(12.dp)) {
                     Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Phone, contentDescription = null, tint = Color(0xFF1F7A45))
+                        Icon(Icons.Default.Phone, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Spacer(Modifier.width(8.dp))
-                        Text(Formatters.displayPhone(saved.phoneNumber), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color(0xFF163B2A), modifier = Modifier.weight(1f))
+                        Text(Formatters.displayPhone(saved.phoneNumber), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
                         IconButton(onClick = onCopyPhone) { Icon(Icons.Default.ContentCopy, contentDescription = "Copy") }
                     }
                 }
@@ -1206,12 +1257,16 @@ private fun AllCustomerCard(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     OutlinedButton(onClick = onCall, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) { Text("Call") }
                     OutlinedButton(onClick = onSend, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) { Text("WhatsApp") }
-                    OutlinedButton(onClick = onManualPhone, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) { Text("Edit No.") }
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(onClick = onPickContact, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) { Text("Change Contact") }
+                    OutlinedButton(onClick = onManualPhone, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) { Text("Edit Number") }
                 }
                 TextButton(onClick = onRemove) { Text("Remove from My List", color = MaterialTheme.colorScheme.error) }
             } else {
                 Spacer(Modifier.height(4.dp))
-                Button(onClick = onPickContact, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(14.dp)) {
+                Button(onClick = onPickContact, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(14.dp)) {
                     Icon(Icons.Default.PersonAdd, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
                     Text("Add Number (Pick Contact)")
@@ -1221,6 +1276,49 @@ private fun AllCustomerCard(
                     Text("Type Number Manually")
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SettingsDialog(
+    currentMode: ThemeMode,
+    onDismiss: () -> Unit,
+    onModeChange: (ThemeMode) -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Default.Settings, contentDescription = null) },
+        title = { Text("Settings", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Theme", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                ThemeModeOption("Dark (recommended)", currentMode == ThemeMode.DARK) { onModeChange(ThemeMode.DARK) }
+                ThemeModeOption("Light", currentMode == ThemeMode.LIGHT) { onModeChange(ThemeMode.LIGHT) }
+                ThemeModeOption("System", currentMode == ThemeMode.SYSTEM) { onModeChange(ThemeMode.SYSTEM) }
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Tip: Use Share from WhatsApp/Files to upload Excel directly into this app.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } }
+    )
+}
+
+@Composable
+private fun ThemeModeOption(label: String, selected: Boolean, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(12.dp),
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, modifier = Modifier.weight(1f), color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface)
+            if (selected) Icon(Icons.Default.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
         }
     }
 }

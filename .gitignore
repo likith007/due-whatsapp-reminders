@@ -25,3 +25,7 @@ calm-launcher/
 signed/
 
 .kotlin/
+*.keystore
+keystore.properties
+*.jks
+release/

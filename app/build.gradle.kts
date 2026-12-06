@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -5,22 +7,41 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
+val keystoreProperties = Properties().apply {
+    val f = rootProject.file("keystore.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+
 android {
     namespace = "com.example.duewhatsapp"
     compileSdk = 34
+
+    signingConfigs {
+        create("release") {
+            val storePath = keystoreProperties["storeFile"] as String?
+            if (storePath != null && rootProject.file(storePath).exists()) {
+                storeFile = rootProject.file(storePath)
+                storePassword = keystoreProperties["storePassword"] as String
+                keyAlias = keystoreProperties["keyAlias"] as String
+                keyPassword = keystoreProperties["keyPassword"] as String
+            }
+        }
+    }
 
     defaultConfig {
         applicationId = "com.example.duewhatsapp"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 6
+        versionName = "1.6.0"
         vectorDrawables { useSupportLibrary = true }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
+            val rel = signingConfigs.getByName("release")
+            if (rel.storeFile != null) signingConfig = rel
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -73,8 +94,6 @@ dependencies {
     ksp("androidx.room:room-compiler:$roomVersion")
 
     // Apache POI for .xlsx parsing (as requested).
-    // poi-ooxml pulls log4j-api; on Android we suppress the missing java.beans classes via desugaring/proguard
-    // and keep the dependency because POI references it.
     implementation("org.apache.poi:poi-ooxml:5.2.5")
 
     implementation("com.google.code.gson:gson:2.11.0")
