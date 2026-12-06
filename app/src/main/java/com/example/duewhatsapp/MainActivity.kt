@@ -257,10 +257,8 @@ fun DueAppScreen(
         }
         rows.map { row -> DueCustomer(row = row, saved = savedByNo[row.customerNo]) }
             .sortedWith(
-                compareByDescending<DueCustomer> { if (bucket == "notdue") it.row.notDue0To30 else it.row.dueAbove90 }
-                    .thenByDescending { if (bucket == "notdue") it.row.totalOutstanding else it.row.overdue31Plus }
-                    .thenByDescending { it.row.totalOutstanding }
-                    .thenBy { it.row.customerName.lowercase() }
+                compareBy<DueCustomer> { it.row.customerName.trim().lowercase() }
+                    .thenBy { it.row.customerNo.lowercase() }
             )
     }
 
@@ -272,10 +270,10 @@ fun DueAppScreen(
     }
     val filteredAll = remember(state.reportRows, state.searchQuery, state.cityFilter, state.asmFilter, state.savedCustomers) {
         state.reportRows.filter { matchesFilters(it) }
-            .sortedWith(compareBy<CustomerRow> { !savedByNo.containsKey(it.customerNo) }
-                .thenByDescending { it.overdue31Plus }
-                .thenByDescending { it.totalOutstanding }
-                .thenBy { it.customerName.lowercase() })
+            .sortedWith(
+                compareBy<CustomerRow> { it.customerName.trim().lowercase() }
+                    .thenBy { it.customerNo.lowercase() }
+            )
     }
 
     val selectedDueItems = remember(filteredDue, state.selectedCustomerNos) { filteredDue.filter { state.selectedCustomerNos.contains(it.customerNo) } }
@@ -697,12 +695,12 @@ private fun SummaryTiles(
 ) {
     Column(modifier = Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-            BigStatTile("0–30 Days\nNot due yet", Formatters.inr(totalNotDue), Color(0xFF1F7A45).copy(alpha=0.12f), Color(0xFF1F7A45), Modifier.weight(1f))
-            BigStatTile("31+ Days\nOverdue", Formatters.inr(totalOverdue), Color(0xFFC62828).copy(alpha=0.10f), Color(0xFFC62828), Modifier.weight(1f))
+            BigStatTile("0–30 Days\nNot due yet", Formatters.inr(totalNotDue), Color(0xFF4CAF7A).copy(alpha=0.12f), Color(0xFF4CAF7A), Modifier.weight(1f))
+            BigStatTile("31+ Days\nOverdue", Formatters.inr(totalOverdue), Color(0xFFE35D5D).copy(alpha=0.10f), Color(0xFFE35D5D), Modifier.weight(1f))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-            BigStatTile("Total\nOutstanding", Formatters.inr(totalOutstanding), Color(0xFF0D47A1).copy(alpha=0.10f), Color(0xFF0D47A1), Modifier.weight(1f))
-            BigStatTile("Sent Today", "$sentToday / $totalDedicated", MaterialTheme.colorScheme.tertiaryContainer.copy(alpha=0.45f), Color(0xFF8A5A00), Modifier.weight(1f))
+            BigStatTile("Total\nOutstanding", Formatters.inr(totalOutstanding), Color(0xFF4F8BFF).copy(alpha=0.10f), Color(0xFF4F8BFF), Modifier.weight(1f))
+            BigStatTile("Sent Today", "$sentToday / $totalDedicated", MaterialTheme.colorScheme.tertiaryContainer.copy(alpha=0.45f), Color(0xFFE0A04A), Modifier.weight(1f))
         }
     }
 }
@@ -742,8 +740,8 @@ private fun BucketTiles(
             amount = Formatters.inr(overdueAmount),
             count = "$overdueCount customers",
             selected = selected == "overdue",
-            accent = Color(0xFFC62828),
-            bg = Color(0xFFC62828).copy(alpha=0.10f),
+            accent = Color(0xFFE35D5D),
+            bg = Color(0xFFE35D5D).copy(alpha=0.10f),
             onClick = { onSelect("overdue") },
             modifier = Modifier.fillMaxWidth()
         )
@@ -754,8 +752,8 @@ private fun BucketTiles(
                 amount = Formatters.inr(notDueAmount),
                 count = "$notDueCount customers",
                 selected = selected == "notdue",
-                accent = Color(0xFF1F7A45),
-                bg = Color(0xFF1F7A45).copy(alpha=0.12f),
+                accent = Color(0xFF4CAF7A),
+                bg = Color(0xFF4CAF7A).copy(alpha=0.12f),
                 onClick = { onSelect("notdue") },
                 modifier = Modifier.weight(1f)
             )
@@ -765,8 +763,8 @@ private fun BucketTiles(
                 amount = Formatters.inr(totalAmount),
                 count = "$totalCount customers",
                 selected = selected == "all",
-                accent = Color(0xFF0D47A1),
-                bg = Color(0xFF0D47A1).copy(alpha=0.10f),
+                accent = Color(0xFF4F8BFF),
+                bg = Color(0xFF4F8BFF).copy(alpha=0.10f),
                 onClick = { onSelect("all") },
                 modifier = Modifier.weight(1f)
             )
@@ -796,8 +794,8 @@ private fun BucketTile(
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = accent, modifier = Modifier.weight(1f))
-                if (selected) SmallPill("SELECTED", accent.copy(alpha=0.15f), accent)
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = if (selected) accent else MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+                if (selected) SmallPill("SELECTED", accent.copy(alpha=0.18f), accent)
             }
             Spacer(Modifier.height(4.dp))
             Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1037,12 +1035,12 @@ private fun dialNumber(context: Context, phone91Digits: String) {
 
 @Composable
 private fun CodeBadge(code: String) {
-    Surface(color = Color(0xFFE8F0EC), shape = RoundedCornerShape(8.dp)) {
+    Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(8.dp)) {
         Text(
             text = "Code: $code",
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
             style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurface,
+            color = MaterialTheme.colorScheme.onSecondaryContainer,
             fontWeight = FontWeight.Bold
         )
     }
@@ -1092,10 +1090,10 @@ private fun DueCustomerCard(
         else -> "Overdue amount (31+ days)"
     }
     val primaryColor = when {
-        urgent -> Color(0xFFC62828)
-        bucket == "notdue" -> Color(0xFF1F7A45)
-        bucket == "all" -> Color(0xFF0D47A1)
-        else -> Color(0xFFC62828)
+        urgent -> Color(0xFFE35D5D)
+        bucket == "notdue" -> Color(0xFF4CAF7A)
+        bucket == "all" -> Color(0xFF4F8BFF)
+        else -> Color(0xFFE35D5D)
     }
 
     Card(
@@ -1112,9 +1110,9 @@ private fun DueCustomerCard(
                     Spacer(Modifier.height(6.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         CodeBadge(row.customerNo)
-                        if (urgent) SmallPill("ABOVE 90 DAYS", Color(0xFFC62828).copy(alpha=0.10f), Color(0xFFC62828))
-                        if (Formatters.isSentToday(saved?.lastSentTimestamp)) SmallPill("SENT TODAY", Color(0xFF1F7A45).copy(alpha=0.12f), Color(0xFF1F7A45), Icons.Default.CheckCircle)
-                        if (skippedToday) SmallPill("SKIPPED", Color(0xFFFFF3E0), Color(0xFF8A5A00))
+                        if (urgent) SmallPill("ABOVE 90 DAYS", Color(0xFFE35D5D).copy(alpha=0.10f), Color(0xFFE35D5D))
+                        if (Formatters.isSentToday(saved?.lastSentTimestamp)) SmallPill("SENT TODAY", Color(0xFF4CAF7A).copy(alpha=0.12f), Color(0xFF4CAF7A), Icons.Default.CheckCircle)
+                        if (skippedToday) SmallPill("SKIPPED", MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer)
                     }
                     Spacer(Modifier.height(6.dp))
                     Text("${row.city.ifBlank { "-" }}  •  ${row.asmName.ifBlank { "-" }}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1133,13 +1131,13 @@ private fun DueCustomerCard(
                     Text(Formatters.inr(primaryAmount), style = MaterialTheme.typography.headlineMedium, color = primaryColor, fontWeight = FontWeight.ExtraBold)
                     Spacer(Modifier.height(8.dp))
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        AmountMini("0–30", row.notDue0To30, Modifier.weight(1f), Color(0xFF1F7A45))
-                        AmountMini("31–90+", row.overdue31Plus, Modifier.weight(1f), Color(0xFFC62828))
-                        AmountMini("Total", row.totalOutstanding, Modifier.weight(1f), Color(0xFF0D47A1))
+                        AmountMini("0–30", row.notDue0To30, Modifier.weight(1f), Color(0xFF4CAF7A))
+                        AmountMini("31–90+", row.overdue31Plus, Modifier.weight(1f), Color(0xFFE35D5D))
+                        AmountMini("Total", row.totalOutstanding, Modifier.weight(1f), Color(0xFF4F8BFF))
                     }
                     if (row.dueAbove90 > 0) {
                         Spacer(Modifier.height(6.dp))
-                        Text("Above 90 days: ${Formatters.inr(row.dueAbove90)}  (urgent)", style = MaterialTheme.typography.bodyMedium, color = Color(0xFFC62828), fontWeight = FontWeight.Bold)
+                        Text("Above 90 days: ${Formatters.inr(row.dueAbove90)}  (urgent)", style = MaterialTheme.typography.bodyMedium, color = Color(0xFFE35D5D), fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -1148,7 +1146,7 @@ private fun DueCustomerCard(
             if (hasPhone) {
                 Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha=0.45f), shape = RoundedCornerShape(12.dp)) {
                     Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Phone, contentDescription = null, tint = Color(0xFF1F7A45))
+                        Icon(Icons.Default.Phone, contentDescription = null, tint = Color(0xFF4CAF7A))
                         Spacer(Modifier.width(8.dp))
                         Text(Formatters.displayPhone(saved!!.phoneNumber), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
                         IconButton(onClick = onCopyPhone) { Icon(Icons.Default.ContentCopy, contentDescription = "Copy number") }
@@ -1199,7 +1197,7 @@ private fun DueCustomerCard(
 private fun AmountMini(label: String, value: Double, modifier: Modifier = Modifier, color: Color) {
     Column(modifier = modifier) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Medium)
-        Text(Formatters.inr(value), style = MaterialTheme.typography.titleSmall, color = if (value > 0) color else MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(Formatters.inr(value), style = MaterialTheme.typography.titleSmall, color = if (value > 0) color else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha=0.8f), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -1228,9 +1226,9 @@ private fun AllCustomerCard(
                     Spacer(Modifier.height(6.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         CodeBadge(row.customerNo)
-                        if (saved != null) SmallPill("NUMBER SAVED", Color(0xFF1F7A45).copy(alpha=0.12f), Color(0xFF1F7A45), Icons.Default.CheckCircle)
-                        else SmallPill("NO NUMBER", MaterialTheme.colorScheme.tertiaryContainer.copy(alpha=0.35f), MaterialTheme.colorScheme.onSurface)
-                        if (row.hasAbove90()) SmallPill("ABOVE 90", Color(0xFFC62828).copy(alpha=0.10f), Color(0xFFC62828))
+                        if (saved != null) SmallPill("NUMBER SAVED", Color(0xFF4CAF7A).copy(alpha=0.12f), Color(0xFF4CAF7A), Icons.Default.CheckCircle)
+                        else SmallPill("NO NUMBER", MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer)
+                        if (row.hasAbove90()) SmallPill("ABOVE 90", Color(0xFFE35D5D).copy(alpha=0.10f), Color(0xFFE35D5D))
                     }
                     Spacer(Modifier.height(6.dp))
                     Text("${row.city.ifBlank { "-" }}  •  ${row.asmName.ifBlank { "-" }}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1238,9 +1236,9 @@ private fun AllCustomerCard(
             }
             Spacer(Modifier.height(10.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AmountMini("0–30", row.notDue0To30, Modifier.weight(1f), Color(0xFF1F7A45))
-                AmountMini("31–90+", row.overdue31Plus, Modifier.weight(1f), Color(0xFFC62828))
-                AmountMini("Total", row.totalOutstanding, Modifier.weight(1f), Color(0xFF0D47A1))
+                AmountMini("0–30", row.notDue0To30, Modifier.weight(1f), Color(0xFF4CAF7A))
+                AmountMini("31–90+", row.overdue31Plus, Modifier.weight(1f), Color(0xFFE35D5D))
+                AmountMini("Total", row.totalOutstanding, Modifier.weight(1f), Color(0xFF4F8BFF))
             }
 
             Spacer(Modifier.height(10.dp))
