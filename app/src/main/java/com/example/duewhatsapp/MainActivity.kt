@@ -226,6 +226,7 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
     }
 
     var bucket by rememberSaveable { mutableStateOf("overdue") } // overdue | notdue | all
+    LaunchedEffect(bucket) { vm.clearSelection() }
 
     val baseDueCustomers = remember(savedReportRows, state.savedCustomers, bucket) {
         val savedNos = state.savedCustomers.associateBy { it.customerNo }
@@ -366,21 +367,23 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
                         vm.deselect(item.customerNo)
                         val remaining = selectedDueItems.count { it.customerNo != item.customerNo && it.phoneNumber != null }
                         if (remaining > 0) {
-                            Toast.makeText(context, "Sent to ${item.row.customerName}. $remaining more selected.", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, "Opened WhatsApp for ${item.row.customerName}. $remaining left.", Toast.LENGTH_SHORT).show()
                         }
                     },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
                     icon = { Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null) },
                     text = {
                         val count = selectedDueItems.count { it.phoneNumber != null }
-                        Text("Send next (${count})")
+                        Text("Send next ($count)")
                     }
                 )
             }
         }
     ) { padding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(bottom = 96.dp)
+            modifier = Modifier.fillMaxSize().padding(padding).background(MaterialTheme.colorScheme.background),
+            contentPadding = PaddingValues(bottom = 100.dp)
         ) {
             item {
                 AnimatedVisibility(visible = state.isLoading) {
@@ -397,6 +400,7 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
 
             item {
                 SummaryCard(
+                    reportName = state.lastReportName,
                     totalDedicated = state.savedCustomers.size,
                     totalNotDue = totalNotDue,
                     totalOverdue = totalOverdue,
@@ -420,9 +424,22 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
             }
 
             item {
-                TabRow(selectedTabIndex = state.selectedTab) {
-                    Tab(selected = state.selectedTab == 0, onClick = { vm.onTabChange(0) }, text = { Text("My Customers (${filteredDue.size})") })
-                    Tab(selected = state.selectedTab == 1, onClick = { vm.onTabChange(1) }, text = { Text("All Customers (${filteredAll.size})") })
+                TabRow(
+                    selectedTabIndex = state.selectedTab,
+                    containerColor = MaterialTheme.colorScheme.surface
+                ) {
+                    Tab(
+                        selected = state.selectedTab == 0,
+                        onClick = { vm.onTabChange(0) },
+                        text = { Text("Remind") },
+                        icon = { Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null) }
+                    )
+                    Tab(
+                        selected = state.selectedTab == 1,
+                        onClick = { vm.onTabChange(1) },
+                        text = { Text("Setup") },
+                        icon = { Icon(Icons.Default.PersonAdd, contentDescription = null) }
+                    )
                 }
             }
 
@@ -587,6 +604,7 @@ private fun ManualPhoneDialog(
 
 @Composable
 private fun SummaryCard(
+    reportName: String?,
     totalDedicated: Int,
     totalNotDue: Double,
     totalOverdue: Double,
@@ -595,47 +613,44 @@ private fun SummaryCard(
     onUpload: () -> Unit,
 ) {
     ElevatedCard(
-        modifier = Modifier.fillMaxWidth().padding(16.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
         shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
-        Box(
-            modifier = Modifier
-                .background(
-                    Brush.linearGradient(
-                        listOf(
-                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.9f),
-                            MaterialTheme.colorScheme.surface
-                        )
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Payment Reminder", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    Text(
+                        if (reportName.isNullOrBlank()) "Upload today's Excel report to start" else reportName,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
-                )
-                .padding(16.dp)
-        ) {
-            Column {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Today's Overview", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                        Text("Dedicated customers in this report • Sent today: $sentToday", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    FilledTonalButton(onClick = onUpload) {
-                        Icon(Icons.Default.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Upload")
-                    }
                 }
-                Spacer(Modifier.height(14.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    StatBox("0–30 Days\n(Not due)", Formatters.inr(totalNotDue), Modifier.weight(1f), Color(0xFF2E7D32))
-                    StatBox("31–90+ Days\n(Overdue)", Formatters.inr(totalOverdue), Modifier.weight(1f), Color(0xFFC62828))
-                    StatBox("Total\nOutstanding", Formatters.inr(totalOutstanding), Modifier.weight(1f), MaterialTheme.colorScheme.primary)
+                FilledTonalButton(onClick = onUpload) {
+                    Icon(Icons.Default.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Upload")
                 }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "Dedicated: $totalDedicated  •  Overdue includes 31–45, 46–60, 61–90 and Above 90 days",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
+            Spacer(Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                StatBox("0–30 (Not due)", Formatters.inr(totalNotDue), Modifier.weight(1f), Color(0xFF2E7D32))
+                StatBox("31–90+ (Overdue)", Formatters.inr(totalOverdue), Modifier.weight(1f), Color(0xFFC62828))
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                StatBox("Total Outstanding", Formatters.inr(totalOutstanding), Modifier.weight(1f), MaterialTheme.colorScheme.primary)
+                StatBox("Sent today / Dedicated", "$sentToday / $totalDedicated", Modifier.weight(1f), MaterialTheme.colorScheme.onSurface)
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Tip: pick a bucket below, select customers, then tap “Send next”.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }
@@ -789,7 +804,6 @@ private fun BucketTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val border = if (selected) accent else Color.Transparent
     ElevatedCard(
         onClick = onClick,
         modifier = modifier,
@@ -802,7 +816,10 @@ private fun BucketTile(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(accent))
                 Spacer(Modifier.width(8.dp))
-                Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = accent)
+                Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = accent, modifier = Modifier.weight(1f))
+                if (selected) {
+                    SmallPill("Selected", bg = accent.copy(alpha = 0.15f), fg = accent)
+                }
             }
             Spacer(Modifier.height(4.dp))
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -810,10 +827,6 @@ private fun BucketTile(
             Text(amount, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(2.dp))
             Text(count, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (selected) {
-                Spacer(Modifier.height(6.dp))
-                Text("Selected", style = MaterialTheme.typography.labelSmall, color = accent, fontWeight = FontWeight.SemiBold)
-            }
         }
     }
 }
@@ -849,10 +862,13 @@ private fun DailyDueActions(
             FilterChip(selected = hideSentToday, onClick = onToggleHideSent, label = { Text("Hide sent today") })
             FilterChip(selected = hideSkippedToday, onClick = onToggleHideSkipped, label = { Text("Hide skipped") })
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = onSelectUnsent, enabled = hasReport && selectableCount > 0) { Text("Select unsent") }
-            OutlinedButton(onClick = onSelectAll, enabled = hasReport && selectableCount > 0) { Text("Select all") }
-            OutlinedButton(onClick = onClear, enabled = selectedCount > 0) { Text("Clear") }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = onSelectUnsent, enabled = hasReport && selectableCount > 0, modifier = Modifier.weight(1f)) { Text("Select unsent") }
+            OutlinedButton(onClick = onSelectAll, enabled = hasReport && selectableCount > 0, modifier = Modifier.weight(1f)) { Text("Select all") }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("$selectableCount with phone in this list", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+            TextButton(onClick = onClear, enabled = selectedCount > 0) { Text("Clear selection") }
         }
         AnimatedVisibility(visible = selectedCount > 0) {
             Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.secondaryContainer) {

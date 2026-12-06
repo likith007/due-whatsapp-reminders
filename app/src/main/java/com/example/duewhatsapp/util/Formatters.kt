@@ -6,20 +6,21 @@ import kotlin.math.roundToLong
 
 object Formatters {
     private val inLocale = Locale("en", "IN")
+    private val inrFormat: NumberFormat = NumberFormat.getInstance(inLocale).apply {
+        maximumFractionDigits = 0
+        minimumFractionDigits = 0
+    }
 
     /** Formats amount in Indian numbering format with ₹ and no decimals, e.g. ₹17,92,141 */
     fun inr(amount: Double): String {
-        val nf = NumberFormat.getInstance(inLocale)
-        nf.maximumFractionDigits = 0
-        nf.minimumFractionDigits = 0
-        return "₹${nf.format(amount.roundToLong())}"
+        if (amount == 0.0) return "₹0"
+        return "₹${inrFormat.format(amount.roundToLong())}"
     }
 
     /** Normalize a customer code coming from Excel (may be numeric like 99230832.0). */
     fun normalizeCustomerNo(raw: String?): String {
         if (raw.isNullOrBlank()) return ""
         val t = raw.trim()
-        // Handle numeric strings like "99230832.0" or scientific notation defensively.
         return if (t.matches(Regex("""\d+\.0+"""))) {
             t.substringBefore('.')
         } else if (t.matches(Regex("""\d+(\.\d+)?E\+?\d+""", RegexOption.IGNORE_CASE))) {
@@ -41,16 +42,14 @@ object Formatters {
         if (raw.isNullOrBlank()) return null
         var digits = raw.filter { it.isDigit() }
         if (digits.isEmpty()) return null
-        // Handle numbers like 0091XXXXXXXXXX
         if (digits.startsWith("00")) digits = digits.drop(2)
-        // Handle +91 / 91XXXXXXXXXX / 0XXXXXXXXXX / XXXXXXXXXX
         digits = when {
             digits.length == 12 && digits.startsWith("91") -> digits
             digits.length == 11 && digits.startsWith("0") -> "91" + digits.drop(1)
             digits.length == 10 -> "91$digits"
-            digits.length > 12 && digits.startsWith("91") -> digits // already has country code + extra
             digits.length == 13 && digits.startsWith("091") -> digits.drop(1)
-            else -> digits // fallback: return as-is; user can confirm in dialog
+            digits.length > 12 && digits.startsWith("91") -> digits.take(12)
+            else -> digits
         }
         return digits.takeIf { it.length >= 10 }
     }
@@ -66,9 +65,9 @@ object Formatters {
         if (lastSentTimestamp == null) return null
         val diff = now - lastSentTimestamp
         if (diff < 0) return "Sent just now"
-        val minutes = diff / (60_000)
-        val hours = diff / (3_600_000)
-        val days = diff / (86_400_000)
+        val minutes = diff / 60_000
+        val hours = diff / 3_600_000
+        val days = diff / 86_400_000
         return when {
             minutes < 1 -> "Sent just now"
             minutes < 60 -> "Sent ${minutes}m ago"

@@ -167,8 +167,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val rows = repo.parseExcel(uri)
                 reportRows.value = rows
                 lastReportName.value = displayName ?: "Report.xlsx"
-                val dueNos = rows.filter { it.hasOverdue() }.map { it.customerNo }.toSet()
-                selectedCustomerNos.value = selectedCustomerNos.value.intersect(dueNos)
+                val validNos = rows.filter { it.hasAnyOutstanding() }.map { it.customerNo }.toSet()
+                selectedCustomerNos.value = selectedCustomerNos.value.intersect(validNos)
                 skippedToday.value = loadSkippedToday() // refresh for current day
                 message.value = "Loaded ${rows.size} customers with outstanding amounts."
             } catch (e: Exception) {
