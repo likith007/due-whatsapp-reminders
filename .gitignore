@@ -1,0 +1,25 @@
+*.iml
+.gradle/
+/local.properties
+/.idea/
+.DS_Store
+/build/
+/captures/
+.externalNativeBuild/
+.cxx/
+app/build/
+*.apk
+*.aab
+
+# local / machine files
+/local.properties
+*.keystore
+*.jks
+
+# nested projects in this workspace (do not commit)
+CarLauncher248/
+IMEI-TRACKER/
+OpenVCam/
+aura-launcher/
+calm-launcher/
+signed/
