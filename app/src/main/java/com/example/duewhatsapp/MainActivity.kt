@@ -131,11 +131,41 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (savedInstanceState == null) {
+            handleIncomingIntent(intent)
+        }
         setContent {
             DueTheme {
                 val state by vm.uiState.collectAsStateWithLifecycle()
                 DueAppScreen(state = state, vm = vm)
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIncomingIntent(intent)
+    }
+
+    private fun handleIncomingIntent(incoming: Intent?) {
+        if (incoming == null) return
+        val action = incoming.action
+        val uri: Uri? = when (action) {
+            Intent.ACTION_SEND -> {
+                val extra = if (android.os.Build.VERSION.SDK_INT >= 33) {
+                    incoming.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                } else {
+                    @Suppress("DEPRECATION") incoming.getParcelableExtra(Intent.EXTRA_STREAM)
+                }
+                extra ?: incoming.clipData?.getItemAt(0)?.uri
+            }
+            Intent.ACTION_VIEW -> incoming.data
+            else -> null
+        }
+        if (uri != null) {
+            val name = queryDisplayName(this, uri) ?: incoming.getStringExtra(Intent.EXTRA_SUBJECT)
+            vm.importExcel(uri, name)
         }
     }
 }
@@ -577,7 +607,7 @@ private fun SimpleStepCard(hasReport: Boolean, savedCount: Int, onUpload: () -> 
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Simple Steps", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = Color(0xFF163B2A))
-            StepRow("1", "Upload today's Excel report", done = hasReport)
+            StepRow("1", "Upload today's Excel (or Share to this app)", done = hasReport)
             StepRow("2", "Add customer mobile numbers (one time)", done = savedCount > 0)
             StepRow("3", "Select list, select customers, press Send Next", done = false)
             Button(
