@@ -195,6 +195,7 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
         val savedNos = state.savedCustomers.associateBy { it.customerNo }
         state.reportRows.filter { savedNos.containsKey(it.customerNo) }
     }
+    var reminderFilter by rememberSaveable { mutableStateOf("overdue_31_plus") }
 
     val totalNotDue = remember(savedReportRows) { savedReportRows.sumOf { it.notDue0To30 } }
     val totalOverdue = remember(savedReportRows) { savedReportRows.sumOf { it.overdue31Plus } }
@@ -394,25 +395,55 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
 
             if (state.selectedTab == 0) {
                 item {
-                    Card(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                        shape = RoundedCornerShape(18.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Text("Send Reminders", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onSurface)
-                            Spacer(Modifier.height(4.dp))
-                            Text("Only customers with saved mobile number are shown here.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    var expanded by remember { mutableStateOf(false) }
+                    val options = listOf(
+                        "overdue_31_plus" to "Overdue (31+ days)",
+                        "above_90" to "Above 90 days (Urgent)",
+                        "not_due_0_30" to "0-30 days (Not due yet)"
+                    )
+                    val selectedLabel = options.firstOrNull { it.first == reminderFilter }?.second ?: "Overdue (31+ days)"
+                    Column {
+                        Card(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                            shape = RoundedCornerShape(18.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                        ) {
+                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("Select reminder list", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = !expanded }) {
+                                    OutlinedTextField(
+                                        value = selectedLabel,
+                                        onValueChange = {},
+                                        readOnly = true,
+                                        label = { Text("Due period") },
+                                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+                                        modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(),
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(14.dp)
+                                    )
+                                    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                                        options.forEach { (key, label) ->
+                                            DropdownMenuItem(text = { Text(label) }, onClick = { reminderFilter = key; expanded = false })
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
 
+                val filteredReminders = when (reminderFilter) {
+                    "above_90" -> reminderItems.filter { it.row.hasAbove90() }
+                    "not_due_0_30" -> reminderItems.filter { it.row.notDue0To30 > 0.0 && !it.row.hasOverdue() }
+                    else -> reminderItems.filter { it.row.hasOverdue() }
+                }
+
                 if (!state.reportRows.isNotEmpty()) {
                     item { EmptyState("Upload today's Excel report first.\nThen add numbers in Add Numbers page.") }
-                } else if (reminderItems.isEmpty()) {
-                    item { EmptyState("No saved customer numbers found for this report.\nGo to Add Numbers page and add mobile numbers.") }
+                } else if (filteredReminders.isEmpty()) {
+                    item { EmptyState("No customers in this list.") }
                 } else {
-                    items(reminderItems, key = { "due_${it.customerNo}" }) { item ->
+                    items(filteredReminders, key = { "due_${reminderFilter}_${it.customerNo}" }) { item ->
                         DueCustomerCard(
                             item = item,
                             onSend = {
