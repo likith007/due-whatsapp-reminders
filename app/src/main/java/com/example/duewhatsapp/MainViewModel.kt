@@ -14,7 +14,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import java.time.LocalDate
 
 data class DueCustomer(
     val row: CustomerRow,
@@ -35,12 +34,9 @@ data class UiState(
     val searchQuery: String = "",
     val cityFilter: String = "All Cities",
     val asmFilter: String = "All ASMs",
-    val selectedTab: Int = 0, // 0 = Remind, 1 = Setup
-    val selectedCustomerNos: Set<String> = emptySet(),
+    val selectedTab: Int = 0, // 0 = Reminders, 1 = Add Numbers
     val pendingContact: PendingContactLink? = null,
     val manualPhoneTarget: CustomerRow? = null,
-    val skippedToday: Set<String> = emptySet(),
-    val hideSentToday: Boolean = false,
 )
 
 data class PendingContactLink(
@@ -64,11 +60,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val cityFilter = MutableStateFlow(prefs.getString("city_filter", "All Cities") ?: "All Cities")
     private val asmFilter = MutableStateFlow(prefs.getString("asm_filter", "All ASMs") ?: "All ASMs")
     private val selectedTab = MutableStateFlow(0)
-    private val selectedCustomerNos = MutableStateFlow<Set<String>>(emptySet())
     private val pendingContact = MutableStateFlow<PendingContactLink?>(null)
     private val manualPhoneTarget = MutableStateFlow<CustomerRow?>(null)
-    private val hideSentToday = MutableStateFlow(prefs.getBoolean("hide_sent_today", false))
-    private val skippedToday = MutableStateFlow(loadSkippedToday())
 
     private data class Core(
         val rows: List<CustomerRow>,
@@ -83,13 +76,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val cityFilter: String,
         val asmFilter: String,
         val selectedTab: Int,
-        val selectedCustomerNos: Set<String>,
         val pendingContact: PendingContactLink?,
-    )
-    private data class Extras(
         val manualPhoneTarget: CustomerRow?,
-        val skippedToday: Set<String>,
-        val hideSentToday: Boolean,
     )
 
     private val coreFlow = combine(
@@ -107,7 +95,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private val filtersFlow = combine(
-        searchQuery, cityFilter, asmFilter, selectedTab, selectedCustomerNos, pendingContact
+        searchQuery, cityFilter, asmFilter, selectedTab, pendingContact, manualPhoneTarget
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         Filters(
@@ -115,16 +103,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             cityFilter = values[1] as String,
             asmFilter = values[2] as String,
             selectedTab = values[3] as Int,
-            selectedCustomerNos = values[4] as Set<String>,
-            pendingContact = values[5] as PendingContactLink?,
+            pendingContact = values[4] as PendingContactLink?,
+            manualPhoneTarget = values[5] as CustomerRow?,
         )
     }
 
-    private val extrasFlow = combine(manualPhoneTarget, skippedToday, hideSentToday) { m, s, hs ->
-        Extras(m, s, hs)
-    }
-
-    val uiState: StateFlow<UiState> = combine(coreFlow, filtersFlow, extrasFlow) { c, f, e ->
+    val uiState: StateFlow<UiState> = combine(coreFlow, filtersFlow) { c, f ->
         UiState(
             reportRows = c.rows,
             savedCustomers = c.saved,
@@ -136,11 +120,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             cityFilter = f.cityFilter,
             asmFilter = f.asmFilter,
             selectedTab = f.selectedTab,
-            selectedCustomerNos = f.selectedCustomerNos,
             pendingContact = f.pendingContact,
-            manualPhoneTarget = e.manualPhoneTarget,
-            skippedToday = e.skippedToday,
-            hideSentToday = e.hideSentToday,
+            manualPhoneTarget = f.manualPhoneTarget,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UiState())
 
@@ -154,8 +135,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (cached.rows.isNotEmpty()) {
                 reportRows.value = cached.rows
                 lastReportName.value = cached.fileName ?: "Last report"
-                val validNos = cached.rows.filter { it.hasAnyOutstanding() }.map { it.customerNo }.toSet()
-                selectedCustomerNos.value = selectedCustomerNos.value.intersect(validNos)
                 message.value = "Loaded last report (${cached.rows.size} customers)."
             }
         }
@@ -173,10 +152,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun onTabChange(v: Int) { selectedTab.value = v }
     fun clearError() { error.value = null }
     fun clearMessage() { message.value = null }
-    fun setHideSentToday(v: Boolean) {
-        hideSentToday.value = v
-        prefs.edit().putBoolean("hide_sent_today", v).apply()
-    }
 
     fun importExcel(uri: Uri, displayName: String?) {
         viewModelScope.launch {
@@ -186,9 +161,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val rows = repo.parseExcel(uri)
                 reportRows.value = rows
                 lastReportName.value = displayName ?: "Report.xlsx"
-                val validNos = rows.filter { it.hasAnyOutstanding() }.map { it.customerNo }.toSet()
-                selectedCustomerNos.value = selectedCustomerNos.value.intersect(validNos)
-                skippedToday.value = loadSkippedToday()
                 runCatching { repo.saveLastReport(lastReportName.value, rows) }
                 message.value = "Report loaded. ${rows.size} customers found with amount."
             } catch (e: Exception) {
@@ -199,28 +171,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun toggleSelection(customerNo: String) {
-        val current = selectedCustomerNos.value.toMutableSet()
-        if (!current.add(customerNo)) current.remove(customerNo)
-        selectedCustomerNos.value = current
-    }
-
-    fun selectAllVisible(customerNos: List<String>) {
-        selectedCustomerNos.value = customerNos.toSet()
-    }
-
-    fun selectUnsentVisible(items: List<DueCustomer>) {
-        selectedCustomerNos.value = items
-            .filter { !it.phoneNumber.isNullOrBlank() && !Formatters.isSentToday(it.saved?.lastSentTimestamp) }
-            .map { it.customerNo }
-            .toSet()
-    }
-
-    fun clearSelection() { selectedCustomerNos.value = emptySet() }
-
-    fun deselect(customerNo: String) {
-        selectedCustomerNos.value = selectedCustomerNos.value - customerNo
-    }
 
     fun beginContactLink(row: CustomerRow, pickedPhoneRaw: String) {
         val normalized = Formatters.normalizePhone(pickedPhoneRaw)
@@ -289,7 +239,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun removeDedicated(customerNo: String) {
         viewModelScope.launch {
             repo.deleteSaved(customerNo)
-            selectedCustomerNos.value = selectedCustomerNos.value - customerNo
             message.value = "Customer removed from My List."
         }
     }
@@ -298,17 +247,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { repo.markSent(customerNo, System.currentTimeMillis()) }
     }
 
-    fun toggleSkippedToday(customerNo: String) {
-        val next = skippedToday.value.toMutableSet().also {
-            if (!it.add(customerNo)) it.remove(customerNo)
-        }
-        skippedToday.value = next
-        persistSkippedToday(next)
-    }
-
-    private fun skippedKey(): String = "skipped_" + LocalDate.now().toString()
-    private fun loadSkippedToday(): Set<String> = prefs.getStringSet(skippedKey(), emptySet())?.toSet() ?: emptySet()
-    private fun persistSkippedToday(set: Set<String>) { prefs.edit().putStringSet(skippedKey(), set).apply() }
 
     fun exportBackup(uri: Uri) {
         viewModelScope.launch {

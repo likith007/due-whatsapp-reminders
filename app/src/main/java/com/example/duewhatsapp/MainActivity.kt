@@ -13,12 +13,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -57,11 +52,7 @@ import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.UploadFile
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
@@ -69,7 +60,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -77,9 +67,7 @@ import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -91,8 +79,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -172,7 +158,7 @@ class MainActivity : ComponentActivity() {
 }
 
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DueAppScreen(state: UiState, vm: MainViewModel) {
     val context = LocalContext.current
@@ -210,9 +196,6 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
         state.reportRows.filter { savedNos.containsKey(it.customerNo) }
     }
 
-    var bucket by rememberSaveable { mutableStateOf("overdue") } // overdue | notdue | all
-    LaunchedEffect(bucket) { vm.clearSelection() }
-
     val totalNotDue = remember(savedReportRows) { savedReportRows.sumOf { it.notDue0To30 } }
     val totalOverdue = remember(savedReportRows) { savedReportRows.sumOf { it.overdue31Plus } }
     val totalOutstanding = remember(savedReportRows) { savedReportRows.sumOf { it.totalOutstanding } }
@@ -231,26 +214,7 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
         return qOk && cityOk && asmOk
     }
 
-    val baseDueCustomers = remember(savedReportRows, state.savedCustomers, bucket) {
-        val rows = when (bucket) {
-            "notdue" -> savedReportRows.filter { it.notDue0To30 > 0.0 && !it.hasOverdue() }
-            "all" -> savedReportRows.filter { it.hasAnyOutstanding() }
-            else -> savedReportRows.filter { it.hasOverdue() }
-        }
-        rows.map { row -> DueCustomer(row = row, saved = savedByNo[row.customerNo]) }
-            .sortedWith(
-                compareBy<DueCustomer> { it.row.customerName.trim().lowercase() }
-                    .thenBy { it.row.customerNo.lowercase() }
-            )
-    }
-
-    val filteredDue = remember(baseDueCustomers, state.searchQuery, state.cityFilter, state.asmFilter, state.hideSentToday) {
-        baseDueCustomers.filter { item ->
-            matchesFilters(item.row) &&
-                (!state.hideSentToday || !Formatters.isSentToday(item.saved?.lastSentTimestamp))
-        }
-    }
-    val filteredAll = remember(state.reportRows, state.searchQuery, state.cityFilter, state.asmFilter, state.savedCustomers) {
+    val filteredAll = remember(state.reportRows, state.searchQuery, state.cityFilter, state.asmFilter) {
         state.reportRows.filter { matchesFilters(it) }
             .sortedWith(
                 compareBy<CustomerRow> { it.customerName.trim().lowercase() }
@@ -258,16 +222,13 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
             )
     }
 
-    val selectedDueItems = remember(filteredDue, state.selectedCustomerNos) { filteredDue.filter { state.selectedCustomerNos.contains(it.customerNo) } }
-    val selectedTotal = remember(selectedDueItems, bucket) {
-        when (bucket) {
-            "notdue" -> selectedDueItems.sumOf { it.row.notDue0To30 }
-            "all" -> selectedDueItems.sumOf { it.row.totalOutstanding }
-            else -> selectedDueItems.sumOf { it.row.overdue31Plus }
-        }
+    val reminderItems = remember(savedReportRows, state.savedCustomers) {
+        savedReportRows
+            .filter { it.hasAnyOutstanding() && !savedByNo[it.customerNo]?.phoneNumber.isNullOrBlank() }
+            .distinctBy { it.customerNo }
+            .map { row -> DueCustomer(row = row, saved = savedByNo[row.customerNo]) }
+            .sortedWith(compareBy<DueCustomer> { it.row.customerName.trim().lowercase() }.thenBy { it.row.customerNo.lowercase() })
     }
-    val nextPending = remember(selectedDueItems) { selectedDueItems.firstOrNull { !it.phoneNumber.isNullOrBlank() } }
-    val visibleSelectableNos = remember(filteredDue) { filteredDue.filter { !it.phoneNumber.isNullOrBlank() }.map { it.customerNo } }
 
     // Dialogs
     val pending = state.pendingContact
@@ -337,7 +298,6 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
                     } else {
                         sendWhatsApp(context, phone, msg)
                         vm.markSent(pendingSendItem.customerNo)
-                        vm.deselect(pendingSendItem.customerNo)
                     }
                     pendingSend = null
                 }) { Text("Open WhatsApp") }
@@ -372,20 +332,7 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
             )
         },
         snackbarHost = { SnackbarHost(snackbar) },
-        floatingActionButton = {
-            AnimatedVisibility(visible = state.selectedTab == 0 && nextPending != null, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
-                ExtendedFloatingActionButton(
-                    onClick = {
-                        val item = nextPending ?: return@ExtendedFloatingActionButton
-                        pendingSend = item
-                    },
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                    icon = { Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null) },
-                    text = { Text("Send Next (${selectedDueItems.count { !it.phoneNumber.isNullOrBlank() }})") }
-                )
-            }
-        },
+
         bottomBar = {
             Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 8.dp) {
                 Row(
@@ -447,85 +394,32 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
 
             if (state.selectedTab == 0) {
                 item {
-                    BucketTiles(
-                        selected = bucket,
-                        notDueAmount = totalNotDue,
-                        overdueAmount = totalOverdue,
-                        totalAmount = totalOutstanding,
-                        notDueCount = savedReportRows.count { it.notDue0To30 > 0.0 && !it.hasOverdue() },
-                        overdueCount = savedReportRows.count { it.hasOverdue() },
-                        totalCount = savedReportRows.count { it.hasAnyOutstanding() },
-                        onSelect = { bucket = it }
-                    )
-                }
-                item {
-                    DailyActionsCard(
-                        bucket = bucket,
-                        selectedCount = selectedDueItems.count { !it.phoneNumber.isNullOrBlank() },
-                        selectedTotal = selectedTotal,
-                        selectableCount = visibleSelectableNos.size,
-                        hideSentToday = state.hideSentToday,
-                        onToggleHideSent = { vm.setHideSentToday(!state.hideSentToday) },
-                        onSelectAll = { vm.selectAllVisible(visibleSelectableNos) },
-                        onSelectUnsent = { vm.selectUnsentVisible(filteredDue) },
-                        onClear = { vm.clearSelection() },
-                        onSendNext = {
-                            val item = nextPending
-                            if (item == null) Toast.makeText(context, "Select at least one customer with mobile number.", Toast.LENGTH_SHORT).show()
-                            else pendingSend = item
+                    Card(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
+                            Text("Send Reminders", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onSurface)
+                            Spacer(Modifier.height(4.dp))
+                            Text("Only customers with saved mobile number are shown here.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                    )
-                }
-
-                item {
-                    SearchAndFilters(
-                        searchQuery = state.searchQuery,
-                        onSearchChange = vm::onSearchQueryChange,
-                        cityFilter = state.cityFilter,
-                        cities = cities,
-                        onCityChange = vm::onCityFilterChange,
-                        asmFilter = state.asmFilter,
-                        asms = asms,
-                        onAsmChange = vm::onAsmFilterChange,
-                    )
+                    }
                 }
 
                 if (!state.reportRows.isNotEmpty()) {
-                    item { EmptyState("Step 1: Upload today's Excel report.\nStep 2: Add customer numbers in 'Add / Manage Numbers'.") }
-                } else if (filteredDue.isEmpty()) {
-                    item {
-                        val msg = when (bucket) {
-                            "notdue" -> "No customers in 0–30 days list."
-                            "all" -> "No customers with outstanding amount."
-                            else -> "No overdue customers (31 days and above)."
-                        }
-                        EmptyState("$msg\n\nTip: check filters or open another list.")
-                    }
+                    item { EmptyState("Upload today's Excel report first.\nThen add numbers in Add Numbers page.") }
+                } else if (reminderItems.isEmpty()) {
+                    item { EmptyState("No saved customer numbers found for this report.\nGo to Add Numbers page and add mobile numbers.") }
                 } else {
-                    items(filteredDue, key = { "due_${it.customerNo}_${bucket}" }) { item ->
+                    items(reminderItems, key = { "due_${it.customerNo}" }) { item ->
                         DueCustomerCard(
                             item = item,
-                            bucket = bucket,
-                            selected = state.selectedCustomerNos.contains(item.customerNo),
-                            skippedToday = state.skippedToday.contains(item.customerNo),
-                            onToggleSelect = { vm.toggleSelection(item.customerNo) },
                             onSend = {
                                 val phone = item.phoneNumber
-                                if (phone.isNullOrBlank()) Toast.makeText(context, "Mobile number not saved. Add number first.", Toast.LENGTH_SHORT).show()
+                                if (phone.isNullOrBlank()) Toast.makeText(context, "Mobile number not saved. Add number in Add Numbers page.", Toast.LENGTH_SHORT).show()
                                 else pendingSend = item
-                            },
-                            onCall = {
-                                val phone = item.phoneNumber
-                                if (phone.isNullOrBlank()) Toast.makeText(context, "Mobile number not saved.", Toast.LENGTH_SHORT).show()
-                                else dialNumber(context, phone)
-                            },
-                            onPickContact = { pendingPickRow = item.row; contactPicker.launch(Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI)) },
-                            onManualPhone = { vm.openManualPhone(item.row) },
-                            onCopyPhone = {
-                                item.phoneNumber?.let { clipboard.setText(AnnotatedString(Formatters.displayPhone(it))); Toast.makeText(context, "Number copied", Toast.LENGTH_SHORT).show() }
-                            },
-                            onToggleSkip = { vm.toggleSkippedToday(item.customerNo) },
-                            onRemove = { pendingDelete = item.row }
+                            }
                         )
                     }
                 }
@@ -550,7 +444,7 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
                 } else if (filteredAll.isEmpty()) {
                     item { EmptyState("No customer found for this search/filter.") }
                 } else {
-                    items(filteredAll, key = { "all_${it.customerNo}" }) { row ->
+                    items(filteredAll, key = { "all_${it.customerNo}_${it.customerName}" }) { row ->
                         val saved = savedByNo[row.customerNo]
                         AllCustomerCard(
                             row = row,
@@ -701,166 +595,6 @@ private fun BigStatTile(title: String, value: String, bg: Color, fg: Color, modi
             Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(8.dp))
             Text(value, style = MaterialTheme.typography.headlineSmall, color = fg, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-    }
-}
-
-@Composable
-private fun BucketTiles(
-    selected: String,
-    notDueAmount: Double,
-    overdueAmount: Double,
-    totalAmount: Double,
-    notDueCount: Int,
-    overdueCount: Int,
-    totalCount: Int,
-    onSelect: (String) -> Unit,
-) {
-    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Choose List", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onSurface)
-        BucketTile(
-            title = "31+ Days Overdue",
-            subtitle = "Send reminder now (includes Above 90 days)",
-            amount = Formatters.inr(overdueAmount),
-            count = "$overdueCount customers",
-            selected = selected == "overdue",
-            accent = Color(0xFFD9534F),
-            onClick = { onSelect("overdue") },
-            modifier = Modifier.fillMaxWidth()
-        )
-        BucketTile(
-            title = "0–30 Days (Not due yet)",
-            subtitle = "Upcoming amount",
-            amount = Formatters.inr(notDueAmount),
-            count = "$notDueCount customers",
-            selected = selected == "notdue",
-            accent = Color(0xFF2E8B57),
-            onClick = { onSelect("notdue") },
-            modifier = Modifier.fillMaxWidth()
-        )
-        BucketTile(
-            title = "Total Outstanding",
-            subtitle = "All pending amount",
-            amount = Formatters.inr(totalAmount),
-            count = "$totalCount customers",
-            selected = selected == "all",
-            accent = Color(0xFF2F6FDB),
-            onClick = { onSelect("all") },
-            modifier = Modifier.fillMaxWidth()
-        )
-    }
-}
-
-@Composable
-private fun BucketTile(
-    title: String,
-    subtitle: String,
-    amount: String,
-    count: String,
-    selected: Boolean,
-    accent: Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Card(
-        onClick = onClick,
-        modifier = modifier,
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        border = androidx.compose.foundation.BorderStroke(if (selected) 2.dp else 1.dp, if (selected) accent else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
-    ) {
-        Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onSurface)
-                    if (selected) {
-                        Spacer(Modifier.width(8.dp))
-                        SmallPill("SELECTED", accent.copy(alpha = 0.12f), accent)
-                    }
-                }
-                Spacer(Modifier.height(2.dp))
-                Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(6.dp))
-                Text(count, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Medium)
-            }
-            Spacer(Modifier.width(12.dp))
-            Text(amount, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun DailyActionsCard(
-    bucket: String,
-    selectedCount: Int,
-    selectedTotal: Double,
-    selectableCount: Int,
-    hideSentToday: Boolean,
-    onToggleHideSent: () -> Unit,
-    onSelectAll: () -> Unit,
-    onSelectUnsent: () -> Unit,
-    onClear: () -> Unit,
-    onSendNext: () -> Unit,
-) {
-    val bucketLabel = when (bucket) {
-        "notdue" -> "0–30 days (Not due yet)"
-        "all" -> "Total outstanding"
-        else -> "31+ days Overdue"
-    }
-    Card(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-    ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Send from: $bucketLabel", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-            Text("Simple: Select customers, then press GREEN button.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = hideSentToday,
-                    onClick = onToggleHideSent,
-                    label = { Text(if (hideSentToday) "Showing: Not sent today" else "Show all (including sent today)") }
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                Button(onClick = onSelectUnsent, enabled = selectableCount > 0, modifier = Modifier.weight(1f).height(50.dp), shape = RoundedCornerShape(14.dp)) {
-                    Text("Select Unsent")
-                }
-                OutlinedButton(onClick = onSelectAll, enabled = selectableCount > 0, modifier = Modifier.weight(1f).height(50.dp), shape = RoundedCornerShape(14.dp)) {
-                    Text("Select All")
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                OutlinedButton(onClick = onClear, enabled = selectedCount > 0, modifier = Modifier.weight(1f).height(50.dp), shape = RoundedCornerShape(14.dp)) {
-                    Text("Unselect All")
-                }
-                Button(
-                    onClick = onSendNext,
-                    enabled = selectedCount > 0,
-                    modifier = Modifier.weight(1f).height(50.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
-                ) {
-                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null)
-                    Spacer(Modifier.width(6.dp))
-                    Text("Send Next")
-                }
-            }
-            Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha=0.45f), shape = RoundedCornerShape(12.dp)) {
-                Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "Selected: $selectedCount\nAmount: ${Formatters.inr(selectedTotal)}",
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Text("$selectableCount\nwith number", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
         }
     }
 }
@@ -1047,45 +781,35 @@ private fun SmallPill(text: String, bg: Color, fg: Color, icon: androidx.compose
 @Composable
 private fun DueCustomerCard(
     item: DueCustomer,
-    bucket: String,
-    selected: Boolean,
-    skippedToday: Boolean,
-    onToggleSelect: () -> Unit,
     onSend: () -> Unit,
-    onCall: () -> Unit,
-    onPickContact: () -> Unit,
-    onManualPhone: () -> Unit,
-    onCopyPhone: () -> Unit,
-    onToggleSkip: () -> Unit,
-    onRemove: () -> Unit,
 ) {
     val row = item.row
     val saved = item.saved
     val hasPhone = !item.phoneNumber.isNullOrBlank()
     val urgent = row.hasAbove90()
-    val primaryAmount = when (bucket) {
-        "notdue" -> row.notDue0To30
-        "all" -> row.totalOutstanding
-        else -> row.overdue31Plus
+    val primaryAmount = when {
+        row.hasOverdue() -> row.overdue31Plus
+        row.notDue0To30 > 0.0 -> row.notDue0To30
+        else -> row.totalOutstanding
     }
-    val primaryLabel = when (bucket) {
-        "notdue" -> "0–30 days amount"
-        "all" -> "Total outstanding"
-        else -> "Overdue amount (31+ days)"
+    val primaryLabel = when {
+        row.hasAbove90() -> "Above 90 days overdue"
+        row.hasOverdue() -> "Overdue amount (31+ days)"
+        row.notDue0To30 > 0.0 -> "0–30 days amount"
+        else -> "Total outstanding"
     }
     val primaryColor = when {
-        urgent -> Color(0xFFE35D5D)
-        bucket == "notdue" -> Color(0xFF4CAF7A)
-        bucket == "all" -> Color(0xFF4F8BFF)
-        else -> Color(0xFFE35D5D)
+        row.hasAbove90() || row.hasOverdue() -> Color(0xFFD9534F)
+        row.notDue0To30 > 0.0 -> Color(0xFF2E8B57)
+        else -> Color(0xFF2F6FDB)
     }
 
     Card(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 7.dp).animateContentSize(),
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        border = if (selected) androidx.compose.foundation.BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.Top) {
@@ -1094,84 +818,58 @@ private fun DueCustomerCard(
                     Spacer(Modifier.height(6.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         CodeBadge(row.customerNo)
-                        if (urgent) SmallPill("ABOVE 90 DAYS", Color(0xFFE35D5D).copy(alpha=0.10f), Color(0xFFE35D5D))
-                        if (Formatters.isSentToday(saved?.lastSentTimestamp)) SmallPill("SENT TODAY", Color(0xFF4CAF7A).copy(alpha=0.12f), Color(0xFF4CAF7A), Icons.Default.CheckCircle)
-                        if (skippedToday) SmallPill("SKIPPED", MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer)
+                        if (urgent) SmallPill("ABOVE 90 DAYS", Color(0xFFD9534F).copy(alpha=0.10f), Color(0xFFD9534F))
+                        if (Formatters.isSentToday(saved?.lastSentTimestamp)) SmallPill("SENT TODAY", Color(0xFF2E8B57).copy(alpha=0.12f), Color(0xFF2E8B57), Icons.Default.CheckCircle)
                     }
                     Spacer(Modifier.height(6.dp))
                     Text("${row.city.ifBlank { "-" }}  •  ${row.asmName.ifBlank { "-" }}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Select", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
-                    Checkbox(checked = selected, onCheckedChange = { _ -> if (hasPhone) onToggleSelect() }, enabled = hasPhone)
-                    if (!hasPhone) Text("Add number", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
-                }
+                // no selection UI on reminder card (kept simple)
             }
 
             Spacer(Modifier.height(10.dp))
-            Surface(color = primaryColor.copy(alpha = 0.08f), shape = RoundedCornerShape(14.dp)) {
+            Surface(color = primaryColor.copy(alpha = 0.06f), shape = RoundedCornerShape(14.dp)) {
                 Column(modifier = Modifier.padding(12.dp)) {
                     Text(primaryLabel, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
                     Text(Formatters.inr(primaryAmount), style = MaterialTheme.typography.headlineMedium, color = primaryColor, fontWeight = FontWeight.ExtraBold)
                     Spacer(Modifier.height(8.dp))
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        AmountMini("0–30", row.notDue0To30, Modifier.weight(1f), Color(0xFF4CAF7A))
-                        AmountMini("31–90+", row.overdue31Plus, Modifier.weight(1f), Color(0xFFE35D5D))
-                        AmountMini("Total", row.totalOutstanding, Modifier.weight(1f), Color(0xFF4F8BFF))
+                        AmountMini("0–30", row.notDue0To30, Modifier.weight(1f), Color(0xFF2E8B57))
+                        AmountMini("31–90+", row.overdue31Plus, Modifier.weight(1f), Color(0xFFD9534F))
+                        AmountMini("Total", row.totalOutstanding, Modifier.weight(1f), Color(0xFF2F6FDB))
                     }
                     if (row.dueAbove90 > 0) {
                         Spacer(Modifier.height(6.dp))
-                        Text("Above 90 days: ${Formatters.inr(row.dueAbove90)}  (urgent)", style = MaterialTheme.typography.bodyMedium, color = Color(0xFFE35D5D), fontWeight = FontWeight.Bold)
+                        Text("Above 90 days: ${Formatters.inr(row.dueAbove90)}  (urgent)", style = MaterialTheme.typography.bodyMedium, color = Color(0xFFD9534F), fontWeight = FontWeight.Bold)
                     }
                 }
             }
 
             Spacer(Modifier.height(10.dp))
             if (hasPhone) {
-                Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha=0.45f), shape = RoundedCornerShape(12.dp)) {
-                    Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Phone, contentDescription = null, tint = Color(0xFF4CAF7A))
-                        Spacer(Modifier.width(8.dp))
-                        Text(Formatters.displayPhone(saved!!.phoneNumber), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
-                        IconButton(onClick = onCopyPhone) { Icon(Icons.Default.ContentCopy, contentDescription = "Copy number") }
-                    }
+                Text(
+                    "Mobile: ${Formatters.displayPhone(saved!!.phoneNumber)}",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(Modifier.height(10.dp))
+                Button(
+                    onClick = onSend,
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1F8F4E), contentColor = Color.White)
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Send WhatsApp Message", fontWeight = FontWeight.Bold)
                 }
             } else {
                 Surface(color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha=0.45f), shape = RoundedCornerShape(12.dp)) {
                     Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("No mobile number saved", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
+                        Text("No mobile number saved. Add number in Add Numbers page.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
                     }
                 }
-            }
-
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                Button(
-                    onClick = onSend,
-                    enabled = hasPhone,
-                    modifier = Modifier.weight(1f).height(50.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary)
-                ) {
-                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null)
-                    Spacer(Modifier.width(6.dp))
-                    Text("WhatsApp")
-                }
-                OutlinedButton(onClick = onCall, enabled = hasPhone, modifier = Modifier.height(50.dp), shape = RoundedCornerShape(14.dp)) {
-                    Icon(Icons.Default.Call, contentDescription = null)
-                    Spacer(Modifier.width(4.dp))
-                    Text("Call")
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                OutlinedButton(onClick = onPickContact, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) { Text("Change Contact") }
-                OutlinedButton(onClick = onPickContact, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) { Text("Change Contact") }
-                OutlinedButton(onClick = onManualPhone, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) { Text("Edit Number") }
-            }
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Spacer(Modifier.weight(1f))
-                TextButton(onClick = onRemove) { Text("Remove from My List", color = MaterialTheme.colorScheme.error) }
             }
         }
     }
