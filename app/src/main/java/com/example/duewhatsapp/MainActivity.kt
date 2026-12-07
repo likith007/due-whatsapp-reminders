@@ -380,6 +380,7 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
                 val filteredReminders = when (reminderFilter) {
                     "above_90" -> reminderItems.filter { it.row.hasAbove90() }
                     "not_due_0_30" -> reminderItems.filter { it.row.notDue0To30 > 0.0 && !it.row.hasOverdue() }
+                    "total" -> reminderItems
                     else -> reminderItems.filter { it.row.hasOverdue() }
                 }
                 val selectedTotalNotDue = filteredReminders.sumOf { it.row.notDue0To30 }
@@ -412,7 +413,8 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
                     val options = listOf(
                         "overdue_31_plus" to "Overdue (31+ days)",
                         "above_90" to "Above 90 days (Urgent)",
-                        "not_due_0_30" to "0-30 days (Not due yet)"
+                        "not_due_0_30" to "0-30 days (Not due yet)",
+                        "total" to "Total Outstanding (All days)"
                     )
                     val selectedLabel = options.firstOrNull { it.first == reminderFilter }?.second ?: "Overdue (31+ days)"
                     Column {
