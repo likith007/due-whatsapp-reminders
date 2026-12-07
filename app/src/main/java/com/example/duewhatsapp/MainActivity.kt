@@ -205,15 +205,7 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
     }
     var reminderFilter by rememberSaveable { mutableStateOf("overdue_31_plus") }
 
-    val totalNotDue = remember(state.reportRows) { state.reportRows.sumOf { it.notDue0To30 } }
-    val totalOverdue = remember(state.reportRows) { state.reportRows.sumOf { it.overdue31Plus } }
-    val totalOutstanding = remember(state.reportRows) { state.reportRows.sumOf { it.totalOutstanding } }
-    val savedReportWithNumber = remember(savedReportRows, savedByNo) {
-        savedReportRows.filter { !savedByNo[it.customerNo]?.phoneNumber.isNullOrBlank() }
-    }
-    val sentToday = remember(savedReportWithNumber, savedByNo) {
-        savedReportWithNumber.count { row -> Formatters.isSentToday(savedByNo[row.customerNo]?.lastSentTimestamp) }
-    }
+
 
     val cities = remember(state.reportRows) { listOf("All Cities") + state.reportRows.map { it.city.trim() }.filter { it.isNotBlank() }.distinct().sorted() }
     val asms = remember(state.reportRows) { listOf("All ASMs") + state.reportRows.map { it.asmName.trim() }.filter { it.isNotBlank() }.distinct().sorted() }
@@ -385,13 +377,23 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
             }
 
             if (state.selectedTab == 0) {
+                val filteredReminders = when (reminderFilter) {
+                    "above_90" -> reminderItems.filter { it.row.hasAbove90() }
+                    "not_due_0_30" -> reminderItems.filter { it.row.notDue0To30 > 0.0 && !it.row.hasOverdue() }
+                    else -> reminderItems.filter { it.row.hasOverdue() }
+                }
+                val selectedTotalNotDue = filteredReminders.sumOf { it.row.notDue0To30 }
+                val selectedTotalOverdue = filteredReminders.sumOf { it.row.overdue31Plus }
+                val selectedTotalOutstanding = filteredReminders.sumOf { it.row.totalOutstanding }
+                val selectedSentToday = filteredReminders.count { Formatters.isSentToday(it.saved?.lastSentTimestamp) }
+
                 item {
                     SummaryTiles(
-                        totalNotDue = totalNotDue,
-                        totalOverdue = totalOverdue,
-                        totalOutstanding = totalOutstanding,
-                        sentToday = sentToday,
-                        totalDedicated = savedReportWithNumber.size
+                        totalNotDue = selectedTotalNotDue,
+                        totalOverdue = selectedTotalOverdue,
+                        totalOutstanding = selectedTotalOutstanding,
+                        sentToday = selectedSentToday,
+                        totalCustomers = filteredReminders.size
                     )
                 }
                 item {
@@ -441,12 +443,6 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
                             }
                         }
                     }
-                }
-
-                val filteredReminders = when (reminderFilter) {
-                    "above_90" -> reminderItems.filter { it.row.hasAbove90() }
-                    "not_due_0_30" -> reminderItems.filter { it.row.notDue0To30 > 0.0 && !it.row.hasOverdue() }
-                    else -> reminderItems.filter { it.row.hasOverdue() }
                 }
 
                 if (!state.reportRows.isNotEmpty()) {
@@ -574,7 +570,7 @@ private fun SummaryTiles(
     totalOverdue: Double,
     totalOutstanding: Double,
     sentToday: Int,
-    totalDedicated: Int,
+    totalCustomers: Int,
 ) {
     Column(modifier = Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
@@ -583,7 +579,7 @@ private fun SummaryTiles(
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
             BigStatTile("Total\nOutstanding", Formatters.inr(totalOutstanding), Color(0xFF4F8BFF).copy(alpha=0.10f), Color(0xFF4F8BFF), Modifier.weight(1f))
-            BigStatTile("Sent Today", "$sentToday / $totalDedicated", MaterialTheme.colorScheme.tertiaryContainer.copy(alpha=0.45f), Color(0xFFE0A04A), Modifier.weight(1f))
+            BigStatTile("Sent Today", "$sentToday / $totalCustomers", MaterialTheme.colorScheme.tertiaryContainer.copy(alpha=0.45f), Color(0xFFE0A04A), Modifier.weight(1f))
         }
     }
 }
