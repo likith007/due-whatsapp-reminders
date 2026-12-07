@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -88,6 +89,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -558,28 +560,37 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
             }
         }
 
-        val canScrollUp by remember { androidx.compose.runtime.derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 } }
-        val canScrollDown by remember { androidx.compose.runtime.derivedStateOf {
-            val info = listState.layoutInfo
-            val last = info.visibleItemsInfo.lastOrNull() ?: return@derivedStateOf false
-            last.index < info.totalItemsCount - 1 || (last.offset + last.size) > info.viewportEndOffset
-        } }
-        if (canScrollUp || canScrollDown) {
+        val canScroll by remember {
+            derivedStateOf {
+                val info = listState.layoutInfo
+                val total = info.totalItemsCount
+                val visible = info.visibleItemsInfo
+                if (total <= 0 || visible.isEmpty()) false
+                else !(visible.first().index == 0 && visible.first().offset >= info.viewportStartOffset &&
+                    visible.last().index == total - 1 && (visible.last().offset + visible.last().size) <= info.viewportEndOffset)
+            }
+        }
+        if (canScroll) {
             val density = LocalDensity.current
             var trackHeightPx by remember { mutableStateOf(1) }
-            var dragOffset by remember { mutableStateOf<Float?>(null) }
-            val totalItems = (listState.layoutInfo.totalItemsCount.coerceAtLeast(1))
-            val thumbHeightPx = with(density) { 44.dp.toPx() }
+            val thumbHeightPx = with(density) { 52.dp.toPx() }
             val maxThumbOffset = (trackHeightPx - thumbHeightPx).coerceAtLeast(1f)
-            val progress = (listState.firstVisibleItemIndex.toFloat() / (totalItems - 1).coerceAtLeast(1)).coerceIn(0f, 1f)
-            val baseOffset = (progress * maxThumbOffset)
-            val shownOffset = (dragOffset ?: baseOffset).coerceIn(0f, maxThumbOffset)
+            val layoutInfo = listState.layoutInfo
+            val visible = layoutInfo.visibleItemsInfo
+            val totalItems = layoutInfo.totalItemsCount.coerceAtLeast(1)
+            val avgItemSize = if (visible.isNotEmpty()) visible.sumOf { it.size }.toFloat() / visible.size.toFloat() else 1f
+            val totalContentPx = (avgItemSize * totalItems).coerceAtLeast(1f)
+            val viewportPx = (layoutInfo.viewportEndOffset - layoutInfo.viewportStartOffset).coerceAtLeast(1)
+            val scrollableContentPx = (totalContentPx - viewportPx).coerceAtLeast(1f)
+            val currentPx = (listState.firstVisibleItemIndex * avgItemSize) + listState.firstVisibleItemScrollOffset
+            val progress = (currentPx / scrollableContentPx).coerceIn(0f, 1f)
+            val shownOffset = (progress * maxThumbOffset).coerceIn(0f, maxThumbOffset)
 
             Box(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
-                    .padding(end = 4.dp, top = 10.dp, bottom = 10.dp)
-                    .width(20.dp)
+                    .padding(end = 3.dp, top = 10.dp, bottom = 10.dp)
+                    .width(22.dp)
                     .fillMaxHeight()
                     .onSizeChanged { trackHeightPx = it.height.coerceAtLeast(1) }
             ) {
@@ -587,32 +598,57 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .fillMaxHeight()
-                        .width(4.dp)
-                        .background(Color(0xFFBFD8CF).copy(alpha = 0.65f), RoundedCornerShape(4.dp))
+                        .width(6.dp)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color(0xFFD7E8E2).copy(alpha = 0.85f),
+                                    Color(0xFFC9DDD6).copy(alpha = 0.85f)
+                                )
+                            ),
+                            RoundedCornerShape(6.dp)
+                        )
                 )
                 Box(
                     modifier = Modifier
                         .offset { IntOffset(0, shownOffset.roundToInt()) }
                         .align(Alignment.TopCenter)
-                        .width(12.dp)
-                        .height(44.dp)
-                        .background(Color(0xFF1E8E72).copy(alpha = 0.82f), RoundedCornerShape(8.dp))
-                        .pointerInput(totalItems, maxThumbOffset) {
-                            detectVerticalDragGestures(
-                                onDragStart = { dragOffset = baseOffset },
-                                onDragEnd = { dragOffset = null },
-                                onDragCancel = { dragOffset = null },
-                                onVerticalDrag = { change, dragAmount ->
-                                    change.consume()
-                                    val next = ((dragOffset ?: baseOffset) + dragAmount).coerceIn(0f, maxThumbOffset)
-                                    dragOffset = next
-                                    val p = if (maxThumbOffset <= 0f) 0f else (next / maxThumbOffset).coerceIn(0f, 1f)
-                                    val idx = (p * (totalItems - 1)).roundToInt().coerceIn(0, totalItems - 1)
-                                    listScope.launch { listState.scrollToItem(idx) }
-                                }
+                        .width(14.dp)
+                        .height(52.dp)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color(0xFF38A98A).copy(alpha = 0.95f),
+                                    Color(0xFF2F7FD8).copy(alpha = 0.90f)
+                                )
+                            ),
+                            RoundedCornerShape(8.dp)
+                        )
+                        .pointerInput(maxThumbOffset) {
+                            detectVerticalDragGestures { change, dragAmount ->
+                                change.consume()
+                                if (maxThumbOffset <= 1f) return@detectVerticalDragGestures
+                                val ratio = scrollableContentPx / maxThumbOffset
+                                listState.dispatchRawDelta(dragAmount * ratio)
+                            }
+                        }
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        repeat(3) {
+                            Box(
+                                modifier = Modifier
+                                    .padding(vertical = 2.dp)
+                                    .width(8.dp)
+                                    .height(1.dp)
+                                    .background(Color.White.copy(alpha = 0.85f), RoundedCornerShape(1.dp))
                             )
                         }
-                )
+                    }
+                }
             }
         }
         }
