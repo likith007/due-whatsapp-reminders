@@ -19,7 +19,14 @@ class ReportCache(context: Context) {
     fun save(fileName: String?, rows: List<CustomerRow>) {
         runCatching {
             val payload = CachedReport(fileName = fileName, rows = rows)
-            file.writeText(gson.toJson(payload))
+            synchronized(this) {
+                val tmp = File(file.parentFile, file.name + ".tmp")
+                tmp.writeText(gson.toJson(payload))
+                if (!tmp.renameTo(file)) {
+                    file.writeText(gson.toJson(payload))
+                    runCatching { tmp.delete() }
+                }
+            }
         }
     }
 

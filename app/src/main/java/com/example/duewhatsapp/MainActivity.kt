@@ -135,6 +135,9 @@ class MainActivity : ComponentActivity() {
         handleIncomingIntent(intent)
     }
 
+    private var lastHandledImportUri: String? = null
+    private var lastHandledImportAt: Long = 0L
+
     private fun handleIncomingIntent(incoming: Intent?) {
         if (incoming == null) return
         val action = incoming.action
@@ -151,6 +154,11 @@ class MainActivity : ComponentActivity() {
             else -> null
         }
         if (uri != null) {
+            val now = System.currentTimeMillis()
+            val key = uri.toString()
+            if (key == lastHandledImportUri && (now - lastHandledImportAt) < 3000L) return
+            lastHandledImportUri = key
+            lastHandledImportAt = now
             val name = queryDisplayName(this, uri) ?: incoming.getStringExtra(Intent.EXTRA_SUBJECT)
             vm.importExcel(uri, name)
         }
@@ -197,11 +205,14 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
     }
     var reminderFilter by rememberSaveable { mutableStateOf("overdue_31_plus") }
 
-    val totalNotDue = remember(savedReportRows) { savedReportRows.sumOf { it.notDue0To30 } }
-    val totalOverdue = remember(savedReportRows) { savedReportRows.sumOf { it.overdue31Plus } }
-    val totalOutstanding = remember(savedReportRows) { savedReportRows.sumOf { it.totalOutstanding } }
-    val sentToday = remember(savedReportRows, state.savedCustomers) {
-        savedReportRows.count { row -> Formatters.isSentToday(savedByNo[row.customerNo]?.lastSentTimestamp) }
+    val totalNotDue = remember(state.reportRows) { state.reportRows.sumOf { it.notDue0To30 } }
+    val totalOverdue = remember(state.reportRows) { state.reportRows.sumOf { it.overdue31Plus } }
+    val totalOutstanding = remember(state.reportRows) { state.reportRows.sumOf { it.totalOutstanding } }
+    val savedReportWithNumber = remember(savedReportRows, savedByNo) {
+        savedReportRows.filter { !savedByNo[it.customerNo]?.phoneNumber.isNullOrBlank() }
+    }
+    val sentToday = remember(savedReportWithNumber, savedByNo) {
+        savedReportWithNumber.count { row -> Formatters.isSentToday(savedByNo[row.customerNo]?.lastSentTimestamp) }
     }
 
     val cities = remember(state.reportRows) { listOf("All Cities") + state.reportRows.map { it.city.trim() }.filter { it.isNotBlank() }.distinct().sorted() }
@@ -223,7 +234,7 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
             )
     }
 
-    val reminderItems = remember(savedReportRows, state.savedCustomers) {
+    val reminderItems = remember(savedReportRows, savedByNo) {
         savedReportRows
             .filter { it.hasAnyOutstanding() && !savedByNo[it.customerNo]?.phoneNumber.isNullOrBlank() }
             .distinctBy { it.customerNo }
@@ -373,17 +384,16 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
                 }
             }
 
-            item {
-                SummaryTiles(
-                    totalNotDue = totalNotDue,
-                    totalOverdue = totalOverdue,
-                    totalOutstanding = totalOutstanding,
-                    sentToday = sentToday,
-                    totalDedicated = state.savedCustomers.size
-                )
-            }
-
             if (state.selectedTab == 0) {
+                item {
+                    SummaryTiles(
+                        totalNotDue = totalNotDue,
+                        totalOverdue = totalOverdue,
+                        totalOutstanding = totalOutstanding,
+                        sentToday = sentToday,
+                        totalDedicated = savedReportWithNumber.size
+                    )
+                }
                 item {
                     Button(
                         onClick = { excelPicker.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-excel", "*/*")) },
@@ -392,7 +402,7 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
                     ) {
                         Icon(Icons.Default.UploadFile, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
-                        Text("Upload New Excel")
+                        Text(if (state.reportRows.isEmpty()) "Upload Excel" else "Upload New Excel")
                     }
                 }
                 item {
@@ -441,6 +451,8 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
 
                 if (!state.reportRows.isNotEmpty()) {
                     item { EmptyState("Upload today's Excel report first.\nThen add numbers in Add Numbers page.") }
+                } else if (reminderItems.isEmpty()) {
+                    item { EmptyState("No saved mobile numbers found for this report.\nGo to Add Numbers page and add numbers.") }
                 } else if (filteredReminders.isEmpty()) {
                     item { EmptyState("No customers in this list.") }
                 } else {
@@ -469,7 +481,7 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
                     )
                 }
                 if (!state.reportRows.isNotEmpty()) {
-                    item { EmptyState("Upload Excel report first.\nThen you can add customer mobile numbers.") }
+                    item { EmptyState("Upload Excel report first from Reminders tab (or Share Excel to this app).\nThen add customer mobile numbers here.") }
                 } else if (filteredAll.isEmpty()) {
                     item { EmptyState("No customer found for this search/filter.") }
                 } else {
@@ -478,13 +490,17 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
                         AllCustomerCard(
                             row = row,
                             saved = saved,
-                            onPickContact = { pendingPickRow = row; contactPicker.launch(Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI)) },
+                            onPickContact = {
+                        pendingPickRow = row
+                        runCatching { contactPicker.launch(Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI)) }
+                            .onFailure { Toast.makeText(context, "Could not open contacts.", Toast.LENGTH_SHORT).show() }
+                    },
                             onManualPhone = { vm.openManualPhone(row) },
                             onRemove = { pendingDelete = row },
                             onCall = { saved?.phoneNumber?.let { dialNumber(context, it) } },
                             onSend = {
                                 val phone = saved?.phoneNumber
-                                if (phone == null) Toast.makeText(context, "Add mobile number first.", Toast.LENGTH_SHORT).show()
+                                if (phone.isNullOrBlank()) Toast.makeText(context, "Add mobile number first.", Toast.LENGTH_SHORT).show()
                                 else pendingSend = DueCustomer(row = row, saved = saved)
                             },
                             onCopyPhone = { saved?.phoneNumber?.let { clipboard.setText(AnnotatedString(Formatters.displayPhone(it))); Toast.makeText(context, "Number copied", Toast.LENGTH_SHORT).show() } }

@@ -154,6 +154,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun clearMessage() { message.value = null }
 
     fun importExcel(uri: Uri, displayName: String?) {
+        if (loading.value) return
         viewModelScope.launch {
             loading.value = true
             error.value = null
@@ -162,7 +163,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 reportRows.value = rows
                 lastReportName.value = displayName ?: "Report.xlsx"
                 runCatching { repo.saveLastReport(lastReportName.value, rows) }
-                message.value = "Report loaded. ${rows.size} customers found with amount."
+                message.value = "Report loaded. ${rows.size} customers found."
             } catch (e: Exception) {
                 error.value = "Could not read Excel: ${e.message ?: "unknown error"}"
             } finally {
