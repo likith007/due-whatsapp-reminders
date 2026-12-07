@@ -30,6 +30,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -53,8 +56,6 @@ import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.UploadFile
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
@@ -98,6 +99,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
@@ -552,47 +558,66 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
             }
         }
 
-        Column(
-            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            SmallScrollFab(icon = Icons.Default.KeyboardArrowUp, contentDesc = "Scroll up") {
-                listScope.launch {
-                    val target = (listState.firstVisibleItemIndex - 6).coerceAtLeast(0)
-                    listState.animateScrollToItem(target)
-                }
-            }
-            SmallScrollFab(icon = Icons.Default.KeyboardArrowDown, contentDesc = "Scroll down") {
-                listScope.launch {
-                    val max = (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
-                    val target = (listState.firstVisibleItemIndex + 6).coerceAtMost(max)
-                    listState.animateScrollToItem(target)
-                }
-            }
-        }
-        }
-    }
-}
-@Composable
-private fun SmallScrollFab(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    contentDesc: String,
-    onClick: () -> Unit,
-) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(14.dp),
-        color = Color.White.copy(alpha = 0.95f),
-        tonalElevation = 2.dp,
-        shadowElevation = 4.dp,
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
-    ) {
-        Box(modifier = Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = contentDesc, tint = MaterialTheme.colorScheme.primary)
-        }
-    }
-}
+        val canScrollUp by remember { androidx.compose.runtime.derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 } }
+        val canScrollDown by remember { androidx.compose.runtime.derivedStateOf {
+            val info = listState.layoutInfo
+            val last = info.visibleItemsInfo.lastOrNull() ?: return@derivedStateOf false
+            last.index < info.totalItemsCount - 1 || (last.offset + last.size) > info.viewportEndOffset
+        } }
+        if (canScrollUp || canScrollDown) {
+            val density = LocalDensity.current
+            var trackHeightPx by remember { mutableStateOf(1) }
+            var dragOffset by remember { mutableStateOf<Float?>(null) }
+            val totalItems = (listState.layoutInfo.totalItemsCount.coerceAtLeast(1))
+            val thumbHeightPx = with(density) { 44.dp.toPx() }
+            val maxThumbOffset = (trackHeightPx - thumbHeightPx).coerceAtLeast(1f)
+            val progress = (listState.firstVisibleItemIndex.toFloat() / (totalItems - 1).coerceAtLeast(1)).coerceIn(0f, 1f)
+            val baseOffset = (progress * maxThumbOffset)
+            val shownOffset = (dragOffset ?: baseOffset).coerceIn(0f, maxThumbOffset)
 
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(end = 4.dp, top = 10.dp, bottom = 10.dp)
+                    .width(20.dp)
+                    .fillMaxHeight()
+                    .onSizeChanged { trackHeightPx = it.height.coerceAtLeast(1) }
+            ) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxHeight()
+                        .width(4.dp)
+                        .background(Color(0xFFBFD8CF).copy(alpha = 0.65f), RoundedCornerShape(4.dp))
+                )
+                Box(
+                    modifier = Modifier
+                        .offset { IntOffset(0, shownOffset.roundToInt()) }
+                        .align(Alignment.TopCenter)
+                        .width(12.dp)
+                        .height(44.dp)
+                        .background(Color(0xFF1E8E72).copy(alpha = 0.82f), RoundedCornerShape(8.dp))
+                        .pointerInput(totalItems, maxThumbOffset) {
+                            detectVerticalDragGestures(
+                                onDragStart = { dragOffset = baseOffset },
+                                onDragEnd = { dragOffset = null },
+                                onDragCancel = { dragOffset = null },
+                                onVerticalDrag = { change, dragAmount ->
+                                    change.consume()
+                                    val next = ((dragOffset ?: baseOffset) + dragAmount).coerceIn(0f, maxThumbOffset)
+                                    dragOffset = next
+                                    val p = if (maxThumbOffset <= 0f) 0f else (next / maxThumbOffset).coerceIn(0f, 1f)
+                                    val idx = (p * (totalItems - 1)).roundToInt().coerceIn(0, totalItems - 1)
+                                    listScope.launch { listState.scrollToItem(idx) }
+                                }
+                            )
+                        }
+                )
+            }
+        }
+        }
+    }
+}
 @Composable
 private fun InfoLine(label: String, value: String, valueColor: Color = MaterialTheme.colorScheme.onSurface) {
     Row {
