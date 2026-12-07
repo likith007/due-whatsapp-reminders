@@ -374,14 +374,6 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
             }
 
             item {
-                SimpleStepCard(
-                    hasReport = state.reportRows.isNotEmpty(),
-                    savedCount = state.savedCustomers.size,
-                    onUpload = { excelPicker.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-excel", "*/*")) }
-                )
-            }
-
-            item {
                 SummaryTiles(
                     totalNotDue = totalNotDue,
                     totalOverdue = totalOverdue,
@@ -391,9 +383,18 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
                 )
             }
 
-
-
             if (state.selectedTab == 0) {
+                item {
+                    Button(
+                        onClick = { excelPicker.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-excel", "*/*")) },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).height(52.dp),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Icon(Icons.Default.UploadFile, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Upload New Excel")
+                    }
+                }
                 item {
                     var expanded by remember { mutableStateOf(false) }
                     val options = listOf(
@@ -455,9 +456,6 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
                     }
                 }
             } else {
-                item {
-                    SetupHelpCard(hasReport = state.reportRows.isNotEmpty())
-                }
                 item {
                     SearchAndFilters(
                         searchQuery = state.searchQuery,
@@ -555,46 +553,6 @@ private fun LinearLoadingBar() {
 }
 
 @Composable
-private fun SimpleStepCard(hasReport: Boolean, savedCount: Int, onUpload: () -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-    ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Simple Steps", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onSurface)
-            StepRow("1", "Upload today's Excel (or Share to this app)", done = hasReport)
-            StepRow("2", "Add customer mobile numbers (one time)", done = savedCount > 0)
-            StepRow("3", "Select list, select customers, press Send Next", done = false)
-            Button(
-                onClick = onUpload,
-                modifier = Modifier.fillMaxWidth().height(52.dp),
-                shape = RoundedCornerShape(14.dp)
-            ) {
-                Icon(Icons.Default.UploadFile, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text(if (hasReport) "Upload New Excel" else "Upload Excel Report", style = MaterialTheme.typography.titleMedium)
-            }
-        }
-    }
-}
-
-@Composable
-private fun StepRow(no: String, text: String, done: Boolean) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            modifier = Modifier.size(28.dp).clip(CircleShape).background(if (done) MaterialTheme.colorScheme.primary else Color(0xFFDDE7E1)),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(no, color = if (done) Color.White else Color(0xFF234235), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-        }
-        Spacer(Modifier.width(10.dp))
-        Text(text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
-    }
-}
-
-@Composable
 private fun SummaryTiles(
     totalNotDue: Double,
     totalOverdue: Double,
@@ -686,24 +644,6 @@ private fun FilterDropdown(
             options.forEach { option ->
                 DropdownMenuItem(text = { Text(option, maxLines = 1, overflow = TextOverflow.Ellipsis) }, onClick = { onSelect(option); expanded = false })
             }
-        }
-    }
-}
-
-@Composable
-private fun SetupHelpCard(hasReport: Boolean) {
-    Card(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha=0.45f))
-    ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Add / Manage Numbers", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-            Text("1. Find customer by name or code.\n2. Press 'Add Number'.\n3. Pick from contacts or type number.\n4. Check details and Save.\n5. To change saved number, use Change Contact / Edit Number.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (!hasReport) Text("Upload Excel report first.", color = Color(0xFFB71C1C), fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(4.dp))
-            Text("Privacy: Data stays on your phone. No server upload. WhatsApp opens only when you tap send.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("Version: ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
