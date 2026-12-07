@@ -121,7 +121,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.duewhatsapp.data.db.SavedCustomer
 import com.example.duewhatsapp.data.model.CustomerRow
 import com.example.duewhatsapp.ui.theme.DueTheme
-import com.example.duewhatsapp.ui.theme.ThemeMode
 import com.example.duewhatsapp.util.Formatters
 import com.example.duewhatsapp.util.MessageBuilder
 import kotlinx.coroutines.launch
@@ -136,22 +135,10 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) {
             handleIncomingIntent(intent)
         }
-        val prefs = getSharedPreferences("ui_prefs", MODE_PRIVATE)
-        val initialMode = ThemeMode.valueOf(prefs.getString("theme_mode", ThemeMode.DARK.name) ?: ThemeMode.DARK.name)
         setContent {
-            var themeMode by rememberSaveable { mutableStateOf(initialMode.name) }
-            val mode = runCatching { ThemeMode.valueOf(themeMode) }.getOrElse { ThemeMode.DARK }
-            DueTheme(mode = mode) {
+            DueTheme {
                 val state by vm.uiState.collectAsStateWithLifecycle()
-                DueAppScreen(
-                    state = state,
-                    vm = vm,
-                    themeMode = mode,
-                    onThemeModeChange = {
-                        themeMode = it.name
-                        prefs.edit().putString("theme_mode", it.name).apply()
-                    }
-                )
+                DueAppScreen(state = state, vm = vm)
             }
         }
     }
@@ -187,12 +174,7 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun DueAppScreen(
-    state: UiState,
-    vm: MainViewModel,
-    themeMode: ThemeMode = ThemeMode.DARK,
-    onThemeModeChange: (ThemeMode) -> Unit = {},
-) {
+fun DueAppScreen(state: UiState, vm: MainViewModel) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val snackbar = remember { SnackbarHostState() }
@@ -329,15 +311,6 @@ fun DueAppScreen(
         )
     }
 
-    var showSettings by remember { mutableStateOf(false) }
-    if (showSettings) {
-        SettingsDialog(
-            currentMode = themeMode,
-            onDismiss = { showSettings = false },
-            onModeChange = { onThemeModeChange(it); }
-        )
-    }
-
     var pendingSend by remember { mutableStateOf<DueCustomer?>(null) }
     val pendingSendItem = pendingSend
     if (pendingSendItem != null) {
@@ -395,7 +368,6 @@ fun DueAppScreen(
                 actions = {
                     IconButton(onClick = { exportBackupLauncher.launch("due_whatsapp_backup.json") }) { Icon(Icons.Default.FileDownload, contentDescription = "Backup") }
                     IconButton(onClick = { importBackupLauncher.launch(arrayOf("application/json", "text/*", "*/*")) }) { Icon(Icons.Default.Restore, contentDescription = "Restore backup") }
-                    IconButton(onClick = { showSettings = true }) { Icon(Icons.Default.Settings, contentDescription = "Settings") }
                 }
             )
         },
@@ -414,11 +386,38 @@ fun DueAppScreen(
                 )
             }
         },
+        bottomBar = {
+            Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 8.dp) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Button(
+                        onClick = { vm.onTabChange(0) },
+                        modifier = Modifier.weight(1f).height(52.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (state.selectedTab == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = if (state.selectedTab == 0) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                        )
+                    ) { Text("Reminders", fontWeight = FontWeight.Bold) }
+                    Button(
+                        onClick = { vm.onTabChange(1) },
+                        modifier = Modifier.weight(1f).height(52.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (state.selectedTab == 1) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = if (state.selectedTab == 1) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                        )
+                    ) { Text("Add Numbers", fontWeight = FontWeight.Bold) }
+                }
+            }
+        },
         containerColor = MaterialTheme.colorScheme.background
     ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(bottom = 110.dp)
+            contentPadding = PaddingValues(bottom = 120.dp)
         ) {
             item {
                 if (state.isLoading) {
@@ -444,22 +443,7 @@ fun DueAppScreen(
                 )
             }
 
-            item {
-                Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 1.dp) {
-                    TabRow(selectedTabIndex = state.selectedTab, containerColor = MaterialTheme.colorScheme.surface) {
-                        Tab(
-                            selected = state.selectedTab == 0,
-                            onClick = { vm.onTabChange(0) },
-                            text = { Text("Send Reminders", fontWeight = if (state.selectedTab == 0) FontWeight.Bold else FontWeight.Normal) }
-                        )
-                        Tab(
-                            selected = state.selectedTab == 1,
-                            onClick = { vm.onTabChange(1) },
-                            text = { Text("Add / Manage Numbers", fontWeight = if (state.selectedTab == 1) FontWeight.Bold else FontWeight.Normal) }
-                        )
-                    }
-                }
-            }
+
 
             if (state.selectedTab == 0) {
                 item {
@@ -740,35 +724,30 @@ private fun BucketTiles(
             amount = Formatters.inr(overdueAmount),
             count = "$overdueCount customers",
             selected = selected == "overdue",
-            accent = Color(0xFFE35D5D),
-            bg = Color(0xFFE35D5D).copy(alpha=0.10f),
+            accent = Color(0xFFD9534F),
             onClick = { onSelect("overdue") },
             modifier = Modifier.fillMaxWidth()
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-            BucketTile(
-                title = "0–30 Days",
-                subtitle = "Not due yet",
-                amount = Formatters.inr(notDueAmount),
-                count = "$notDueCount customers",
-                selected = selected == "notdue",
-                accent = Color(0xFF4CAF7A),
-                bg = Color(0xFF4CAF7A).copy(alpha=0.12f),
-                onClick = { onSelect("notdue") },
-                modifier = Modifier.weight(1f)
-            )
-            BucketTile(
-                title = "Total",
-                subtitle = "All outstanding",
-                amount = Formatters.inr(totalAmount),
-                count = "$totalCount customers",
-                selected = selected == "all",
-                accent = Color(0xFF4F8BFF),
-                bg = Color(0xFF4F8BFF).copy(alpha=0.10f),
-                onClick = { onSelect("all") },
-                modifier = Modifier.weight(1f)
-            )
-        }
+        BucketTile(
+            title = "0–30 Days (Not due yet)",
+            subtitle = "Upcoming amount",
+            amount = Formatters.inr(notDueAmount),
+            count = "$notDueCount customers",
+            selected = selected == "notdue",
+            accent = Color(0xFF2E8B57),
+            onClick = { onSelect("notdue") },
+            modifier = Modifier.fillMaxWidth()
+        )
+        BucketTile(
+            title = "Total Outstanding",
+            subtitle = "All pending amount",
+            amount = Formatters.inr(totalAmount),
+            count = "$totalCount customers",
+            selected = selected == "all",
+            accent = Color(0xFF2F6FDB),
+            onClick = { onSelect("all") },
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }
 
@@ -780,7 +759,6 @@ private fun BucketTile(
     count: String,
     selected: Boolean,
     accent: Color,
-    bg: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -788,20 +766,26 @@ private fun BucketTile(
         onClick = onClick,
         modifier = modifier,
         shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = if (selected) bg else Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = if (selected) 2.dp else 1.dp),
-        border = if (selected) androidx.compose.foundation.BorderStroke(2.dp, accent) else null
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        border = androidx.compose.foundation.BorderStroke(if (selected) 2.dp else 1.dp, if (selected) accent else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = if (selected) accent else MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
-                if (selected) SmallPill("SELECTED", accent.copy(alpha=0.18f), accent)
+        Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onSurface)
+                    if (selected) {
+                        Spacer(Modifier.width(8.dp))
+                        SmallPill("SELECTED", accent.copy(alpha = 0.12f), accent)
+                    }
+                }
+                Spacer(Modifier.height(2.dp))
+                Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(6.dp))
+                Text(count, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Medium)
             }
-            Spacer(Modifier.height(4.dp))
-            Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(10.dp))
-            Text(amount, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, color = accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(count, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Medium)
+            Spacer(Modifier.width(12.dp))
+            Text(amount, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -1274,49 +1258,6 @@ private fun AllCustomerCard(
                     Text("Type Number Manually")
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun SettingsDialog(
-    currentMode: ThemeMode,
-    onDismiss: () -> Unit,
-    onModeChange: (ThemeMode) -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        icon = { Icon(Icons.Default.Settings, contentDescription = null) },
-        title = { Text("Settings", fontWeight = FontWeight.Bold) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Theme", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                ThemeModeOption("Dark (recommended)", currentMode == ThemeMode.DARK) { onModeChange(ThemeMode.DARK) }
-                ThemeModeOption("Light", currentMode == ThemeMode.LIGHT) { onModeChange(ThemeMode.LIGHT) }
-                ThemeModeOption("System", currentMode == ThemeMode.SYSTEM) { onModeChange(ThemeMode.SYSTEM) }
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    "Tip: Use Share from WhatsApp/Files to upload Excel directly into this app.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } }
-    )
-}
-
-@Composable
-private fun ThemeModeOption(label: String, selected: Boolean, onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(12.dp),
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, modifier = Modifier.weight(1f), color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface)
-            if (selected) Icon(Icons.Default.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
         }
     }
 }

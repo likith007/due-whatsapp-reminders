@@ -32,8 +32,8 @@ android {
         applicationId = "com.example.duewhatsapp"
         minSdk = 26
         targetSdk = 34
-        versionCode = 7
-        versionName = "1.6.1"
+        versionCode = 8
+        versionName = "1.7.0"
         vectorDrawables { useSupportLibrary = true }
     }
 
