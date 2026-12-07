@@ -699,8 +699,11 @@ private fun SetupHelpCard(hasReport: Boolean) {
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Add / Manage Numbers", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-            Text("1. Find customer by name or code.\n2. Press 'Add Number'.\n3. Pick from contacts or type number.\n4. Check details and Save.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("1. Find customer by name or code.\n2. Press 'Add Number'.\n3. Pick from contacts or type number.\n4. Check details and Save.\n5. To change saved number, use Change Contact / Edit Number.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (!hasReport) Text("Upload Excel report first.", color = Color(0xFFB71C1C), fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(4.dp))
+            Text("Privacy: Data stays on your phone. No server upload. WhatsApp opens only when you tap send.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Version: ${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
