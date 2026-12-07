@@ -203,7 +203,7 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
         val savedNos = state.savedCustomers.associateBy { it.customerNo }
         state.reportRows.filter { savedNos.containsKey(it.customerNo) }
     }
-    var reminderFilter by rememberSaveable { mutableStateOf("overdue_31_plus") }
+    var reminderFilter by rememberSaveable { mutableStateOf("total") }
 
 
 
@@ -429,12 +429,12 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
                 item {
                     var expanded by remember { mutableStateOf(false) }
                     val options = listOf(
+                        "total" to "Total Outstanding (All days)",
                         "overdue_31_plus" to "Overdue (31+ days)",
                         "above_90" to "Above 90 days (Urgent)",
-                        "not_due_0_30" to "0-30 days (Not due yet)",
-                        "total" to "Total Outstanding (All days)"
+                        "not_due_0_30" to "0-30 days (Not due yet)"
                     )
-                    val selectedLabel = options.firstOrNull { it.first == reminderFilter }?.second ?: "Overdue (31+ days)"
+                    val selectedLabel = options.firstOrNull { it.first == reminderFilter }?.second ?: "Total Outstanding (All days)"
                     Column {
                         Card(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
@@ -774,12 +774,12 @@ private fun CodeBadge(code: String) {
 @Composable
 private fun SmallPill(text: String, bg: Color, fg: Color, icon: androidx.compose.ui.graphics.vector.ImageVector? = null) {
     Surface(color = bg, shape = RoundedCornerShape(8.dp)) {
-        Row(modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             if (icon != null) {
-                Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(14.dp))
+                Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(13.dp))
                 Spacer(Modifier.width(4.dp))
             }
-            Text(text, style = MaterialTheme.typography.labelMedium, color = fg, fontWeight = FontWeight.Bold)
+            Text(text, style = MaterialTheme.typography.labelSmall, color = fg, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -794,6 +794,13 @@ private fun DueCustomerCard(
     val saved = item.saved
     val hasPhone = !item.phoneNumber.isNullOrBlank()
     val urgent = row.hasAbove90()
+    val sentToday = Formatters.isSentToday(saved?.lastSentTimestamp)
+    val onlyNotDue = row.notDue0To30 > 0.0 && !row.hasOverdue()
+    val cardTint = when {
+        sentToday -> Color(0xFF2E9B5F)
+        onlyNotDue -> Color(0xFF3A86D8)
+        else -> Color(0xFFE05A5A)
+    }
     val primaryAmount = when {
         row.hasOverdue() -> row.overdue31Plus
         row.notDue0To30 > 0.0 -> row.notDue0To30
@@ -812,69 +819,67 @@ private fun DueCustomerCard(
     }
 
     Card(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 7.dp).animateContentSize(),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp).animateContentSize(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = cardTint.copy(alpha = 0.08f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, cardTint.copy(alpha = 0.22f))
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(modifier = Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.Top) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(row.customerName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onSurface)
-                    Spacer(Modifier.height(6.dp))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(row.customerName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.height(4.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         CodeBadge(row.customerNo)
-                        if (urgent) SmallPill("ABOVE 90 DAYS", Color(0xFFD9534F).copy(alpha=0.10f), Color(0xFFD9534F))
-                        if (Formatters.isSentToday(saved?.lastSentTimestamp)) SmallPill("SENT TODAY", Color(0xFF2E8B57).copy(alpha=0.12f), Color(0xFF2E8B57), Icons.Default.CheckCircle)
+                        if (urgent) SmallPill("ABOVE 90", Color(0xFFD9534F).copy(alpha=0.10f), Color(0xFFD9534F))
+                        if (sentToday) SmallPill("SENT", Color(0xFF2E8B57).copy(alpha=0.12f), Color(0xFF2E8B57), Icons.Default.CheckCircle)
                     }
-                    Spacer(Modifier.height(6.dp))
-                    Text("${row.city.ifBlank { "-" }}  •  ${row.asmName.ifBlank { "-" }}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(4.dp))
+                    Text("${row.city.ifBlank { "-" }} • ${row.asmName.ifBlank { "-" }}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                // no selection UI on reminder card (kept simple)
             }
 
-            Spacer(Modifier.height(10.dp))
-            Surface(color = primaryColor.copy(alpha = 0.06f), shape = RoundedCornerShape(14.dp)) {
-                Column(modifier = Modifier.padding(12.dp)) {
-                    Text(primaryLabel, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
-                    Text(Formatters.inr(primaryAmount), style = MaterialTheme.typography.headlineMedium, color = primaryColor, fontWeight = FontWeight.ExtraBold)
-                    Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(8.dp))
+            Surface(color = Color.White.copy(alpha = 0.55f), shape = RoundedCornerShape(12.dp)) {
+                Column(modifier = Modifier.padding(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(primaryLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
+                            Text(Formatters.inr(primaryAmount), style = MaterialTheme.typography.titleLarge, color = primaryColor, fontWeight = FontWeight.ExtraBold)
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         AmountMini("0–30", row.notDue0To30, Modifier.weight(1f), Color(0xFF2E8B57))
                         AmountMini("31–90+", row.overdue31Plus, Modifier.weight(1f), Color(0xFFD9534F))
                         AmountMini("Total", row.totalOutstanding, Modifier.weight(1f), Color(0xFF2F6FDB))
                     }
                     if (row.dueAbove90 > 0) {
-                        Spacer(Modifier.height(6.dp))
-                        Text("Above 90 days: ${Formatters.inr(row.dueAbove90)}  (urgent)", style = MaterialTheme.typography.bodyMedium, color = Color(0xFFD9534F), fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(4.dp))
+                        Text("Above 90: ${Formatters.inr(row.dueAbove90)}", style = MaterialTheme.typography.bodySmall, color = Color(0xFFD9534F), fontWeight = FontWeight.Bold)
                     }
                 }
             }
 
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(8.dp))
             if (hasPhone) {
-                Text(
-                    "Mobile: ${Formatters.displayPhone(saved!!.phoneNumber)}",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Spacer(Modifier.height(10.dp))
+                Text("Mobile: ${Formatters.displayPhone(saved!!.phoneNumber)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(8.dp))
                 Button(
                     onClick = onSend,
-                    modifier = Modifier.fillMaxWidth().height(52.dp),
-                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().height(46.dp),
+                    shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1F8F4E), contentColor = Color.White)
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null)
+                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text("Send WhatsApp Message", fontWeight = FontWeight.Bold)
                 }
             } else {
-                Surface(color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha=0.45f), shape = RoundedCornerShape(12.dp)) {
-                    Row(modifier = Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("No mobile number saved. Add number in Add Numbers page.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
+                Surface(color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha=0.45f), shape = RoundedCornerShape(10.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("No mobile number saved. Add number in Add Numbers page.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
                     }
                 }
             }
