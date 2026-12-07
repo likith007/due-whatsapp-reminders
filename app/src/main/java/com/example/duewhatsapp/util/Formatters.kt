@@ -77,11 +77,13 @@ object Formatters {
         }
     }
 
-    fun isSentToday(lastSentTimestamp: Long?, now: Long = System.currentTimeMillis()): Boolean {
+    fun isSentWithin24Hours(lastSentTimestamp: Long?, now: Long = System.currentTimeMillis()): Boolean {
         if (lastSentTimestamp == null) return false
-        val nowCal = java.util.Calendar.getInstance(inLocale).apply { timeInMillis = now }
-        val thenCal = java.util.Calendar.getInstance(inLocale).apply { timeInMillis = lastSentTimestamp }
-        return nowCal.get(java.util.Calendar.YEAR) == thenCal.get(java.util.Calendar.YEAR) &&
-            nowCal.get(java.util.Calendar.DAY_OF_YEAR) == thenCal.get(java.util.Calendar.DAY_OF_YEAR)
+        val diff = now - lastSentTimestamp
+        return diff in 0..86_400_000L
+    }
+
+    fun isSentToday(lastSentTimestamp: Long?, now: Long = System.currentTimeMillis()): Boolean {
+        return isSentWithin24Hours(lastSentTimestamp, now)
     }
 }

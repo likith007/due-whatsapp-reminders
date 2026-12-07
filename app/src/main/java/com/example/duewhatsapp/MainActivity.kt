@@ -300,8 +300,8 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
                     if (phone.isNullOrBlank()) {
                         Toast.makeText(context, "Mobile number not saved.", Toast.LENGTH_SHORT).show()
                     } else {
-                        sendWhatsApp(context, phone, msg)
-                        vm.markSent(pendingSendItem.customerNo)
+                        val opened = sendWhatsApp(context, phone, msg)
+                        if (opened) vm.markSent(pendingSendItem.customerNo)
                     }
                     pendingSend = null
                 }) { Text("Open WhatsApp") }
@@ -734,17 +734,20 @@ private fun resolvePhoneFromContactUri(context: Context, contactUri: Uri): Strin
     }.getOrNull()
 }
 
-private fun sendWhatsApp(context: Context, phone91Digits: String, message: String) {
+private fun sendWhatsApp(context: Context, phone91Digits: String, message: String): Boolean {
     val encoded = URLEncoder.encode(message, "UTF-8")
     val url = "https://wa.me/$phone91Digits?text=$encoded"
     val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply { setPackage("com.whatsapp") }
-    try {
+    return try {
         context.startActivity(intent)
+        true
     } catch (_: Exception) {
         try {
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            true
         } catch (e: Exception) {
             Toast.makeText(context, "Could not open WhatsApp: ${e.message}", Toast.LENGTH_LONG).show()
+            false
         }
     }
 }
@@ -833,7 +836,7 @@ private fun DueCustomerCard(
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         CodeBadge(row.customerNo)
                         if (urgent) SmallPill("ABOVE 90", Color(0xFFD9534F).copy(alpha=0.10f), Color(0xFFD9534F))
-                        if (sentToday) SmallPill("SENT", Color(0xFF2E8B57).copy(alpha=0.12f), Color(0xFF2E8B57), Icons.Default.CheckCircle)
+                        if (sentToday) SmallPill("SENT", Color(0xFF2E8B57).copy(alpha=0.14f), Color(0xFF1F7A4A), Icons.Default.CheckCircle)
                     }
                     Spacer(Modifier.height(4.dp))
                     Text("${row.city.ifBlank { "-" }} • ${row.asmName.ifBlank { "-" }}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
