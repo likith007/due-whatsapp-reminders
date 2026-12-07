@@ -29,9 +29,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -325,9 +325,14 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    titleContentColor = MaterialTheme.colorScheme.onPrimary,
-                    actionIconContentColor = MaterialTheme.colorScheme.onPrimary
+                    containerColor = Color.Transparent,
+                    titleContentColor = Color.White,
+                    actionIconContentColor = Color.White
+                ),
+                modifier = Modifier.background(
+                    Brush.horizontalGradient(
+                        listOf(Color(0xFF169B76), Color(0xFF2F7FD8))
+                    )
                 ),
                 actions = {
                     IconButton(onClick = { exportBackupLauncher.launch("due_whatsapp_backup.json") }) { Icon(Icons.Default.FileDownload, contentDescription = "Backup") }
@@ -336,29 +341,31 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
             )
         },
         snackbarHost = { SnackbarHost(snackbar) },
-
         bottomBar = {
-            Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 8.dp) {
+            Surface(color = Color.White.copy(alpha = 0.96f), shadowElevation = 10.dp) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Button(
                         onClick = { vm.onTabChange(0) },
                         modifier = Modifier.weight(1f).height(52.dp),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(16.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = if (state.selectedTab == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                            contentColor = if (state.selectedTab == 0) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                            containerColor = if (state.selectedTab == 0) Color(0xFF1E8E72) else Color(0xFFEAF2EF),
+                            contentColor = if (state.selectedTab == 0) Color.White else Color(0xFF20312C)
                         )
                     ) { Text("Reminders", fontWeight = FontWeight.Bold) }
                     Button(
                         onClick = { vm.onTabChange(1) },
                         modifier = Modifier.weight(1f).height(52.dp),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(16.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = if (state.selectedTab == 1) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                            contentColor = if (state.selectedTab == 1) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                            containerColor = if (state.selectedTab == 1) Color(0xFF2F7FD8) else Color(0xFFEAF2EF),
+                            contentColor = if (state.selectedTab == 1) Color.White else Color(0xFF20312C)
                         )
                     ) { Text("Add Numbers", fontWeight = FontWeight.Bold) }
                 }
@@ -367,8 +374,19 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
         containerColor = MaterialTheme.colorScheme.background
     ) { padding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(bottom = 120.dp)
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color(0xFFEAF8F2),
+                            Color(0xFFF6FAFF),
+                            Color(0xFFF8FAF9)
+                        )
+                    )
+                ),
+            contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp)
         ) {
             item {
                 if (state.isLoading) {
@@ -590,9 +608,10 @@ private fun SummaryTiles(
 private fun BigStatTile(title: String, value: String, bg: Color, fg: Color, modifier: Modifier = Modifier) {
     Card(
         modifier = modifier,
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = bg),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.92f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, fg.copy(alpha = 0.18f))
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)

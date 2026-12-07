@@ -11,22 +11,22 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 
 private val LightColors = lightColorScheme(
-    primary = Color(0xFF1F7A55),
+    primary = Color(0xFF1E8E72),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFDCEFE6),
-    onPrimaryContainer = Color(0xFF0C3B2A),
-    secondary = Color(0xFF4E6A5D),
+    primaryContainer = Color(0xFFD9F3EA),
+    onPrimaryContainer = Color(0xFF0D3D31),
+    secondary = Color(0xFF2F6FDB),
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFE7EFEB),
-    onSecondaryContainer = Color(0xFF1E332B),
-    background = Color(0xFFF6F8F7),
-    onBackground = Color(0xFF18231E),
+    secondaryContainer = Color(0xFFE7F0FF),
+    onSecondaryContainer = Color(0xFF123A78),
+    background = Color(0xFFF4FAF8),
+    onBackground = Color(0xFF172321),
     surface = Color(0xFFFFFFFF),
-    onSurface = Color(0xFF18231E),
-    surfaceVariant = Color(0xFFEDF2EF),
-    onSurfaceVariant = Color(0xFF44544D),
-    outline = Color(0xFFC9D5CF),
-    error = Color(0xFFBA1A1A),
+    onSurface = Color(0xFF172321),
+    surfaceVariant = Color(0xFFEEF5F2),
+    onSurfaceVariant = Color(0xFF4A5C57),
+    outline = Color(0xFFCFE0D9),
+    error = Color(0xFFCC3D3D),
     tertiaryContainer = Color(0xFFFFF3D6),
     onTertiaryContainer = Color(0xFF5C4300),
 )
@@ -39,8 +39,10 @@ fun DueTheme(
     if (!view.isInEditMode) {
         SideEffect {
             val window = (view.context as? Activity)?.window ?: return@SideEffect
-            window.statusBarColor = LightColors.primary.toArgb()
+            window.statusBarColor = Color(0xFF169B76).toArgb()
+            window.navigationBarColor = Color(0xFFF7FBFA).toArgb()
             WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = false
+            WindowCompat.getInsetsController(window, view).isAppearanceLightNavigationBars = true
         }
     }
     MaterialTheme(
