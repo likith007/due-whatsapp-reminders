@@ -53,6 +53,8 @@ import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.UploadFile
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
@@ -204,6 +206,9 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
         state.reportRows.filter { savedNos.containsKey(it.customerNo) }
     }
     var reminderFilter by rememberSaveable { mutableStateOf("total") }
+    var reminderSearch by rememberSaveable { mutableStateOf("") }
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val listScope = rememberCoroutineScope()
 
 
 
@@ -373,7 +378,7 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
         },
         containerColor = MaterialTheme.colorScheme.background
     ) { padding ->
-        LazyColumn(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
@@ -385,8 +390,12 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
                             Color(0xFFF8FAF9)
                         )
                     )
-                ),
-            contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp)
+                )
+        ) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(top = 8.dp, bottom = 96.dp)
         ) {
             item {
                 if (state.isLoading) {
@@ -400,6 +409,9 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
                     "not_due_0_30" -> reminderItems.filter { it.row.notDue0To30 > 0.0 && !it.row.hasOverdue() }
                     "total" -> reminderItems
                     else -> reminderItems.filter { it.row.hasOverdue() }
+                }.filter { item ->
+                    val q = reminderSearch.trim().lowercase()
+                    q.isBlank() || item.row.customerName.lowercase().contains(q) || item.row.customerNo.lowercase().contains(q)
                 }
                 val selectedTotalNotDue = filteredReminders.sumOf { it.row.notDue0To30 }
                 val selectedTotalOverdue = filteredReminders.sumOf { it.row.overdue31Plus }
@@ -437,12 +449,26 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
                     val selectedLabel = options.firstOrNull { it.first == reminderFilter }?.second ?: "Total Outstanding (All days)"
                     Column {
                         Card(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                             shape = RoundedCornerShape(18.dp),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                         ) {
                             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text("Select reminder list", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                                OutlinedTextField(
+                                    value = reminderSearch,
+                                    onValueChange = { reminderSearch = it },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(14.dp),
+                                    label = { Text("Search customer name / code") },
+                                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                                    trailingIcon = {
+                                        if (reminderSearch.isNotBlank()) {
+                                            IconButton(onClick = { reminderSearch = "" }) { Icon(Icons.Default.Clear, contentDescription = "Clear") }
+                                        }
+                                    }
+                                )
                                 ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = !expanded }) {
                                     OutlinedTextField(
                                         value = selectedLabel,
@@ -525,8 +551,48 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
                 }
             }
         }
+
+        Column(
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            SmallScrollFab(icon = Icons.Default.KeyboardArrowUp, contentDesc = "Scroll up") {
+                listScope.launch {
+                    val target = (listState.firstVisibleItemIndex - 6).coerceAtLeast(0)
+                    listState.animateScrollToItem(target)
+                }
+            }
+            SmallScrollFab(icon = Icons.Default.KeyboardArrowDown, contentDesc = "Scroll down") {
+                listScope.launch {
+                    val max = (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
+                    val target = (listState.firstVisibleItemIndex + 6).coerceAtMost(max)
+                    listState.animateScrollToItem(target)
+                }
+            }
+        }
+        }
     }
 }
+@Composable
+private fun SmallScrollFab(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    contentDesc: String,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(14.dp),
+        color = Color.White.copy(alpha = 0.95f),
+        tonalElevation = 2.dp,
+        shadowElevation = 4.dp,
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+    ) {
+        Box(modifier = Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = contentDesc, tint = MaterialTheme.colorScheme.primary)
+        }
+    }
+}
+
 @Composable
 private fun InfoLine(label: String, value: String, valueColor: Color = MaterialTheme.colorScheme.onSurface) {
     Row {
