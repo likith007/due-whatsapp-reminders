@@ -837,26 +837,32 @@ fun DueAppScreen(
                         "not_due_0_30" to "0-30 days (Not due yet) ($countNotDue)"
                     )
                     val selectedLabel = options.firstOrNull { it.first == reminderFilter }?.second ?: options.first().second
-                    Column(modifier = Modifier.padding(start = 16.dp, end = 72.dp, top = 6.dp, bottom = 8.dp)) {
-                        ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = !expanded }) {
-                            OutlinedTextField(
-                                value = selectedLabel,
-                                onValueChange = {},
-                                readOnly = true,
-                                label = { Text("Due period") },
-                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-                                modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(),
-                                singleLine = true,
-                                shape = RoundedCornerShape(14.dp)
-                            )
-                            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                                options.forEach { (key, label) ->
-                                    DropdownMenuItem(text = { Text(label) }, onClick = { reminderFilter = key; appPrefs.reminderFilter = key; expanded = false })
+                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = !expanded }, modifier = Modifier.weight(1f)) {
+                                OutlinedTextField(
+                                    value = selectedLabel,
+                                    onValueChange = {},
+                                    readOnly = true,
+                                    label = { Text("Due period") },
+                                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+                                    modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(),
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(14.dp)
+                                )
+                                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                                    options.forEach { (key, label) ->
+                                        DropdownMenuItem(text = { Text(label) }, onClick = { reminderFilter = key; appPrefs.reminderFilter = key; expanded = false })
+                                    }
+                                }
+                            }
+                            Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.tertiary, shadowElevation = 2.dp) {
+                                IconButton(onClick = { showSearchField = !showSearchField; if (!showSearchField) reminderSearch = "" }) {
+                                    Icon(Icons.Default.Search, contentDescription = "Search", tint = MaterialTheme.colorScheme.onTertiary)
                                 }
                             }
                         }
                         if (showSearchField) {
-                            Spacer(Modifier.height(8.dp))
                             OutlinedTextField(
                                 value = reminderSearch,
                                 onValueChange = { reminderSearch = it },
@@ -866,7 +872,11 @@ fun DueAppScreen(
                                 placeholder = { Text("Search name / code") },
                                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                                 trailingIcon = {
-                                    IconButton(onClick = { reminderSearch = ""; showSearchField = false }) { Icon(Icons.Default.Close, contentDescription = "Close search") }
+                                    if (reminderSearch.isNotBlank()) {
+                                        IconButton(onClick = { reminderSearch = "" }) { Icon(Icons.Default.Clear, contentDescription = "Clear") }
+                                    } else {
+                                        IconButton(onClick = { showSearchField = false; reminderSearch = "" }) { Icon(Icons.Default.Close, contentDescription = "Close") }
+                                    }
                                 }
                             )
                         }
@@ -939,19 +949,6 @@ fun DueAppScreen(
             }
         }
 
-        if (state.selectedTab == 0) {
-            Surface(
-                onClick = { showSearchField = !showSearchField; if (!showSearchField) reminderSearch = "" },
-                modifier = Modifier.align(Alignment.TopEnd).padding(top = 186.dp, end = 12.dp),
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.tertiary,
-                shadowElevation = 8.dp
-            ) {
-                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Default.Search, contentDescription = "Search", tint = MaterialTheme.colorScheme.onTertiary)
-                }
-            }
-        }
 
         val canScroll by remember {
             derivedStateOf {
@@ -978,16 +975,12 @@ fun DueAppScreen(
             val currentPx = (listState.firstVisibleItemIndex * avgItemSize) + listState.firstVisibleItemScrollOffset
             val progress = (currentPx / scrollableContentPx).coerceIn(0f, 1f)
             val shownOffset = (progress * maxThumbOffset).coerceIn(0f, maxThumbOffset)
-            val hintList = if (state.selectedTab == 0) filteredReminders.map { it.row.customerName } else filteredAll.map { it.customerName }
-            val currentIndex = (listState.firstVisibleItemIndex - 1).coerceIn(0, (hintList.size - 1).coerceAtLeast(0))
-            val scrollHint = hintList.getOrNull(currentIndex)?.trim()?.firstOrNull()?.uppercaseChar()?.toString() ?: "•"
-            var isDraggingThumb by remember { mutableStateOf(false) }
 
             Box(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
                     .padding(end = 3.dp, top = 10.dp, bottom = 10.dp)
-                    .width(26.dp)
+                    .width(22.dp)
                     .fillMaxHeight()
                     .onSizeChanged { trackHeightPx = it.height.coerceAtLeast(1) }
             ) {
@@ -1006,39 +999,23 @@ fun DueAppScreen(
                             RoundedCornerShape(6.dp)
                         )
                 )
-                if (isDraggingThumb || listState.isScrollInProgress) {
-                    Surface(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .offset { IntOffset((-34).dp.roundToPx(), shownOffset.roundToInt()) },
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        shadowElevation = 4.dp
-                    ) {
-                        Text(scrollHint, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                    }
-                }
                 Box(
                     modifier = Modifier
                         .offset { IntOffset(0, shownOffset.roundToInt()) }
                         .align(Alignment.TopCenter)
-                        .width(16.dp)
+                        .width(14.dp)
                         .height(52.dp)
                         .background(
                             Brush.verticalGradient(
                                 listOf(
-                                    Color(0xFF1FA37A).copy(alpha = 0.96f),
-                                    Color(0xFF2F7FD8).copy(alpha = 0.92f)
+                                    Color(0xFF38A98A).copy(alpha = 0.95f),
+                                    Color(0xFF2F7FD8).copy(alpha = 0.90f)
                                 )
                             ),
                             RoundedCornerShape(8.dp)
                         )
-                        .pointerInput(maxThumbOffset, scrollableContentPx) {
-                            detectVerticalDragGestures(
-                                onDragStart = { isDraggingThumb = true },
-                                onDragEnd = { isDraggingThumb = false },
-                                onDragCancel = { isDraggingThumb = false }
-                            ) { change, dragAmount ->
+                        .pointerInput(maxThumbOffset) {
+                            detectVerticalDragGestures { change, dragAmount ->
                                 change.consume()
                                 if (maxThumbOffset <= 1f) return@detectVerticalDragGestures
                                 val ratio = scrollableContentPx / maxThumbOffset
@@ -1057,7 +1034,7 @@ fun DueAppScreen(
                                     .padding(vertical = 2.dp)
                                     .width(8.dp)
                                     .height(1.dp)
-                                    .background(Color.White.copy(alpha = 0.9f), RoundedCornerShape(1.dp))
+                                    .background(Color.White.copy(alpha = 0.85f), RoundedCornerShape(1.dp))
                             )
                         }
                     }
