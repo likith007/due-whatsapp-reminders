@@ -116,7 +116,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.duewhatsapp.data.db.SavedCustomer
 import com.example.duewhatsapp.data.model.CustomerRow
-import com.example.duewhatsapp.ui.theme.DueTheme
+import com.example.duewhatsapp.ui.theme.DueWhatsAppTheme
+import com.example.duewhatsapp.ui.theme.AppThemeMode
+import com.example.duewhatsapp.util.AppPrefs
 import com.example.duewhatsapp.util.Formatters
 import com.example.duewhatsapp.util.MessageBuilder
 import com.example.duewhatsapp.util.UpdateChecker
@@ -128,7 +130,17 @@ import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.HorizontalDivider
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.net.URLEncoder
 
 class MainActivity : ComponentActivity() {
@@ -141,9 +153,18 @@ class MainActivity : ComponentActivity() {
             handleIncomingIntent(intent)
         }
         setContent {
-            DueTheme {
+            val appContext = applicationContext
+            val prefs = remember { AppPrefs(appContext) }
+            var themeMode by remember { mutableStateOf(AppThemeMode.fromKey(prefs.themeMode)) }
+            DueWhatsAppTheme(themeMode = themeMode) {
                 val state by vm.uiState.collectAsStateWithLifecycle()
-                DueAppScreen(state = state, vm = vm)
+                DueAppScreen(
+                    state = state,
+                    vm = vm,
+                    themeMode = themeMode,
+                    onThemeChange = { mode -> themeMode = mode; prefs.themeMode = mode.key },
+                    prefs = prefs
+                )
             }
         }
     }
@@ -187,7 +208,13 @@ class MainActivity : ComponentActivity() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DueAppScreen(state: UiState, vm: MainViewModel) {
+fun DueAppScreen(
+    state: UiState,
+    vm: MainViewModel,
+    themeMode: AppThemeMode = AppThemeMode.GREEN,
+    onThemeChange: (AppThemeMode) -> Unit = {},
+    prefs: AppPrefs? = null
+) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val snackbar = remember { SnackbarHostState() }
@@ -207,11 +234,19 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
             else vm.beginContactLink(row, phone)
         }
     }
+    lateinit var exportBackupNow: (String) -> Unit
+    lateinit var handleImportPicked: (Uri) -> Unit
+    var showBackupReminder by remember { mutableStateOf(false) }
     val exportBackupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        if (uri != null) vm.exportBackup(uri)
+        if (uri != null) vm.exportBackup(uri) { _ ->
+            val p = AppPrefs(context.applicationContext)
+            p.lastBackupAt = System.currentTimeMillis()
+            p.numbersSavedSinceBackup = 0
+            showBackupReminder = false
+        }
     }
     val importBackupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) vm.importBackup(uri)
+        if (uri != null) handleImportPicked(uri)
     }
 
     LaunchedEffect(state.error) { state.error?.let { snackbar.showSnackbar(it); vm.clearError() } }
@@ -256,9 +291,30 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
         val savedNos = state.savedCustomers.associateBy { it.customerNo }
         state.reportRows.filter { savedNos.containsKey(it.customerNo) }
     }
-    var reminderFilter by rememberSaveable { mutableStateOf("total") }
+    val appPrefs = remember { prefs ?: AppPrefs(context.applicationContext) }
+    var reminderFilter by rememberSaveable { mutableStateOf(appPrefs.reminderFilter) }
+    var sentFilter by rememberSaveable { mutableStateOf(appPrefs.sentFilter) } // all|sent|not_sent
     var reminderSearch by rememberSaveable { mutableStateOf("") }
+    var showAbout by remember { mutableStateOf(false) }
+    var showThemeDialog by remember { mutableStateOf(false) }
+    var pendingImportUri by remember { mutableStateOf<Uri?>(null) }
+    var pendingImportCount by remember { mutableStateOf<Int?>(null) }
+    var showSendLog by remember { mutableStateOf(false) }
+    exportBackupNow = { name -> exportBackupLauncher.launch(name) }
+    handleImportPicked = { uri ->
+        pendingImportUri = uri
+        pendingImportCount = runCatching {
+            context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }?.let { text ->
+                val arr = org.json.JSONArray(text); arr.length()
+            }
+        }.getOrNull()
+    }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val reportKey = remember(state.lastReportName, state.lastReportSavedAt, state.reportRows.size) {
+        "${state.lastReportName ?: "no"}_${state.lastReportSavedAt ?: 0}_${state.reportRows.size}"
+    }
+    var hiddenNos by remember(reportKey) { mutableStateOf(appPrefs.getHiddenForReport(reportKey)) }
+    fun setHidden(updated: Set<String>) { hiddenNos = updated; appPrefs.setHiddenForReport(reportKey, updated) }
 
 
 
@@ -273,12 +329,12 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
         return qOk && cityOk && asmOk
     }
 
-    val filteredAll = remember(state.reportRows, state.searchQuery, state.cityFilter, state.asmFilter) {
-        state.reportRows.filter { matchesFilters(it) }
-            .sortedWith(
-                compareBy<CustomerRow> { it.customerName.trim().lowercase() }
-                    .thenBy { it.customerNo.lowercase() }
-            )
+    val filteredAll = remember(state.reportRows, state.searchQuery, state.cityFilter, state.asmFilter, state.savedCustomers) {
+        val allowed = setOf("99230090", "99330011")
+        state.reportRows
+            .filter { it.customerNo.trim() in allowed }
+            .filter { matchesFilters(it) }
+            .sortedWith(compareBy<CustomerRow> { it.customerName.trim().lowercase() }.thenBy { it.customerNo.lowercase() })
     }
 
     val reminderItems = remember(savedReportRows, savedByNo) {
@@ -306,7 +362,12 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
                     InfoLine("Mobile", Formatters.displayPhone(pending.pickedPhone), valueColor = MaterialTheme.colorScheme.primary)
                 }
             },
-            confirmButton = { Button(onClick = { vm.confirmContactLink() }) { Text("Save Number") } },
+            confirmButton = { Button(onClick = { 
+                vm.confirmContactLink {
+                    appPrefs.numbersSavedSinceBackup = appPrefs.numbersSavedSinceBackup + 1
+                    if (appPrefs.numbersSavedSinceBackup >= 5 && (System.currentTimeMillis() - appPrefs.lastBackupAt) > 3L * 24 * 60 * 60 * 1000) showBackupReminder = true
+                }
+            }) { Text("Save Number") } },
             dismissButton = { TextButton(onClick = { vm.cancelContactLink() }) { Text("Cancel") } }
         )
     }
@@ -316,7 +377,10 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
             row = manualTarget,
             initialPhone = savedByNo[manualTarget.customerNo]?.phoneNumber ?: "",
             onDismiss = { vm.closeManualPhone() },
-            onSave = { phone -> vm.saveManualPhone(manualTarget, phone) }
+            onSave = { phone -> vm.saveManualPhone(manualTarget, phone) {
+                appPrefs.numbersSavedSinceBackup = appPrefs.numbersSavedSinceBackup + 1
+                if (appPrefs.numbersSavedSinceBackup >= 5 && (System.currentTimeMillis() - appPrefs.lastBackupAt) > 3L * 24 * 60 * 60 * 1000) showBackupReminder = true
+            } }
         )
     }
     val del = pendingDelete
@@ -332,7 +396,50 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
     }
 
     var pendingSend by remember { mutableStateOf<DueCustomer?>(null) }
+    var selectedDetail by remember { mutableStateOf<DueCustomer?>(null) }
     val pendingSendItem = pendingSend
+    val detailItem = selectedDetail
+    if (detailItem != null) {
+        val r = detailItem.row
+        AlertDialog(
+            onDismissRequest = { selectedDetail = null },
+            icon = { Icon(Icons.Default.Info, contentDescription = null) },
+            title = { Text(r.customerName, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Code: ${r.customerNo}", style = MaterialTheme.typography.bodySmall)
+                    Text("City: ${r.city.ifBlank { "-" }}  •  ASM: ${r.asmName.ifBlank { "-" }}", style = MaterialTheme.typography.bodySmall)
+                    HorizontalDivider()
+                    InfoLine("0-15", Formatters.inr(r.due0To15))
+                    InfoLine("16-30", Formatters.inr(r.due16To30))
+                    InfoLine("31-45", Formatters.inr(r.due31To45))
+                    InfoLine("46-60", Formatters.inr(r.due46To60))
+                    InfoLine("61-90", Formatters.inr(r.due61To90))
+                    InfoLine("Above 90", Formatters.inr(r.dueAbove90), valueColor = if (r.dueAbove90>0) Color(0xFFC93D39) else MaterialTheme.colorScheme.onSurface)
+                    HorizontalDivider()
+                    InfoLine("0-30 (Not due)", Formatters.inr(r.notDue0To30), valueColor = Color(0xFF1F8F5F))
+                    InfoLine("Overdue 31+", Formatters.inr(r.overdue31Plus), valueColor = Color(0xFFD9534F))
+                    InfoLine("Total Outstanding", Formatters.inr(r.totalOutstanding), valueColor = Color(0xFF2F6FDB))
+                    HorizontalDivider()
+                    Text("Payment details", fontWeight = FontWeight.SemiBold)
+                    Text("A/C: ${r.virtualAccountNo.ifBlank { "-" }}", style = MaterialTheme.typography.bodySmall)
+                    Text("IFSC: ${r.bankIfsc.ifBlank { "-" }}", style = MaterialTheme.typography.bodySmall)
+                    Text("Beneficiary: ${r.beneficiaryName.ifBlank { "-" }}", style = MaterialTheme.typography.bodySmall)
+                    Text("Bank: ${r.bankName.ifBlank { "-" }}", style = MaterialTheme.typography.bodySmall)
+                    val p = detailItem.phoneNumber
+                    if (!p.isNullOrBlank()) Text("Mobile: ${Formatters.displayPhone(p)}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            confirmButton = {
+                val p = detailItem.phoneNumber
+                if (!p.isNullOrBlank()) TextButton(onClick = { selectedDetail = null; pendingSend = detailItem }) { Text("Send WhatsApp") } else TextButton(onClick = { selectedDetail = null }) { Text("Close") }
+            },
+            dismissButton = {
+                val p = detailItem.phoneNumber
+                if (!p.isNullOrBlank()) TextButton(onClick = { dialNumber(context, p) }) { Text("Call") } else {}
+            }
+        )
+    }
     if (pendingSendItem != null) {
         val phone = pendingSendItem.phoneNumber
         val msg = MessageBuilder.build(pendingSendItem.row)
@@ -356,7 +463,11 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
                         Toast.makeText(context, "Mobile number not saved.", Toast.LENGTH_SHORT).show()
                     } else {
                         val opened = sendWhatsApp(context, phone, msg)
-                        if (opened) vm.markSent(pendingSendItem.customerNo)
+                        if (opened) {
+                            vm.markSent(pendingSendItem.customerNo)
+                            appPrefs.numbersSavedSinceBackup = appPrefs.numbersSavedSinceBackup // no-op
+                            Toast.makeText(context, "WhatsApp opened. Marked as sent (24h).", Toast.LENGTH_SHORT).show()
+                        }
                     }
                     pendingSend = null
                 }) { Text("Open WhatsApp") }
@@ -414,6 +525,7 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
 
     var menuExpanded by remember { mutableStateOf(false) }
     var showInstructions by remember { mutableStateOf(false) }
+    var showClearReportConfirm by remember { mutableStateOf(false) }
     val downloadTemplateLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) { uri ->
         if (uri != null) {
             runCatching {
@@ -428,6 +540,110 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
         }
     }
 
+    val importUri = pendingImportUri
+    if (importUri != null) {
+        AlertDialog(
+            onDismissRequest = { pendingImportUri = null; pendingImportCount = null },
+            icon = { Icon(Icons.Default.Restore, contentDescription = null) },
+            title = { Text("Import backup?", fontWeight = FontWeight.Bold) },
+            text = {
+                val c = pendingImportCount
+                Text(if (c != null) "Import $c numbers? This will merge/update existing saved numbers." else "Import this backup? This will merge/update existing saved numbers.")
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val uri = importUri
+                    pendingImportUri = null; pendingImportCount = null
+                    vm.importBackup(uri) { _ -> appPrefs.numbersSavedSinceBackup = 0 }
+                }) { Text("Import") }
+            },
+            dismissButton = { TextButton(onClick = { pendingImportUri = null; pendingImportCount = null }) { Text("Cancel") } }
+        )
+    }
+
+    if (showBackupReminder) {
+        AlertDialog(
+            onDismissRequest = { showBackupReminder = false },
+            icon = { Icon(Icons.Default.FileDownload, contentDescription = null) },
+            title = { Text("Backup reminder") },
+            text = { Text("You have saved new numbers. Backup your numbers so you don't lose them.") },
+            confirmButton = { Button(onClick = { showBackupReminder = false; exportBackupNow("due_whatsapp_backup_${SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())}.json") }) { Text("Backup now") } },
+            dismissButton = { TextButton(onClick = { showBackupReminder = false }) { Text("Later") } }
+        )
+    }
+
+    if (showThemeDialog) {
+        AlertDialog(
+            onDismissRequest = { showThemeDialog = false },
+            icon = { Icon(Icons.Default.Palette, contentDescription = null) },
+            title = { Text("Theme", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    AppThemeMode.entries.forEach { mode ->
+                        val selected = mode == themeMode
+                        TextButton(onClick = { onThemeChange(mode); showThemeDialog = false }, modifier = Modifier.fillMaxWidth()) {
+                            Text(if (selected) "✓ ${mode.label}" else mode.label, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { showThemeDialog = false }) { Text("Close") } }
+        )
+    }
+
+    if (showAbout) {
+        AlertDialog(
+            onDismissRequest = { showAbout = false },
+            icon = { Icon(Icons.Default.Info, contentDescription = null) },
+            title = { Text("About", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Due Reminders v${BuildConfig.VERSION_NAME}")
+                    Text("Package: ${context.packageName}", style = MaterialTheme.typography.bodySmall)
+                    Text("Data stays on your device. No server upload.", style = MaterialTheme.typography.bodySmall)
+                    val last = appPrefs.lastBackupAt
+                    if (last > 0L) Text("Last backup: ${SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(Date(last))}", style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = { TextButton(onClick = { showAbout = false; checkUpdates(manual = true) }) { Text("Check Update") } },
+            dismissButton = { TextButton(onClick = { showAbout = false }) { Text("Close") } }
+        )
+    }
+
+    if (showClearReportConfirm) {
+        AlertDialog(
+            onDismissRequest = { showClearReportConfirm = false },
+            icon = { Icon(Icons.Default.DeleteSweep, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+            title = { Text("Clear loaded report?") },
+            text = { Text("This removes the currently loaded Excel report from app memory/cache. Saved customer numbers will NOT be removed.") },
+            confirmButton = { Button(onClick = { showClearReportConfirm = false; vm.clearLoadedReport() }) { Text("Clear report") } },
+            dismissButton = { TextButton(onClick = { showClearReportConfirm = false }) { Text("Cancel") } }
+        )
+    }
+
+    if (showSendLog) {
+        val sent = state.savedCustomers.filter { (it.lastSentTimestamp ?: 0L) > 0L }.sortedByDescending { it.lastSentTimestamp }
+        AlertDialog(
+            onDismissRequest = { showSendLog = false },
+            icon = { Icon(Icons.Default.History, contentDescription = null) },
+            title = { Text("Send log (local)", fontWeight = FontWeight.Bold) },
+            text = {
+                if (sent.isEmpty()) Text("No WhatsApp open/send actions recorded yet.")
+                else LazyColumn(modifier = Modifier.heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(sent, key = { "log_${it.customerNo}" }) { c ->
+                        Column {
+                            Text(c.customerName, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("${c.customerNo} • ${SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(Date(c.lastSentTimestamp ?: 0L))}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showSendLog = false }) { Text("Close") } },
+            dismissButton = {}
+        )
+    }
+
     if (showInstructions) {
         AlertDialog(
             onDismissRequest = { showInstructions = false },
@@ -435,11 +651,12 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
             title = { Text("How to use", fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("1. Download the Excel template and fill your customer dues.")
+                    Text("1. Download the Excel template and fill customer dues (same column format).")
                     Text("2. Upload the .xlsx file in Reminders tab (or Share/Open Excel to this app).")
-                    Text("3. Go to Add Numbers tab and save customer mobile numbers once.")
-                    Text("4. In Reminders tab, select list and send WhatsApp reminder.")
-                    Text("5. Use Backup/Import in menu to save or restore number mappings.")
+                    Text("3. Go to Add Numbers tab and save mobile numbers once.")
+                    Text("4. In Reminders tab, pick list (Total/Overdue/90+/0-30), then send WhatsApp reminder.")
+                    Text("5. Use Backup Numbers / Import Backup from menu. Use Clear Report if you loaded wrong file.")
+                    Text("Note: App opens WhatsApp with prefilled message; you press Send in WhatsApp.")
                 }
             },
             confirmButton = {
@@ -459,7 +676,7 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
                     Column {
                         Text("Payment Reminder", fontWeight = FontWeight.Bold)
                         Text(
-                            Formatters.reportUploadedLabel(state.lastReportSavedAt),
+                            "Last upload: ${Formatters.reportUploadedLabel(state.lastReportSavedAt)}",
                             style = MaterialTheme.typography.bodySmall,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -483,10 +700,14 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
                         }
                         DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                             DropdownMenuItem(text = { Text("Auto Update") }, leadingIcon = { Icon(Icons.Default.SystemUpdate, null) }, onClick = { menuExpanded = false; checkUpdates(manual = true) })
-                            DropdownMenuItem(text = { Text("Backup Numbers") }, leadingIcon = { Icon(Icons.Default.FileDownload, null) }, onClick = { menuExpanded = false; exportBackupLauncher.launch("due_whatsapp_backup.json") })
+                            DropdownMenuItem(text = { Text("Backup Numbers") }, leadingIcon = { Icon(Icons.Default.FileDownload, null) }, onClick = { menuExpanded = false; exportBackupNow("due_whatsapp_backup_${SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())}.json") })
                             DropdownMenuItem(text = { Text("Import Backup") }, leadingIcon = { Icon(Icons.Default.Restore, null) }, onClick = { menuExpanded = false; importBackupLauncher.launch(arrayOf("application/json", "text/*", "*/*")) })
                             DropdownMenuItem(text = { Text("Download Excel Template") }, leadingIcon = { Icon(Icons.Default.Description, null) }, onClick = { menuExpanded = false; downloadTemplateLauncher.launch("DueReminders_Excel_Template.xlsx") })
+                            DropdownMenuItem(text = { Text("Clear Loaded Report") }, leadingIcon = { Icon(Icons.Default.DeleteSweep, null) }, onClick = { menuExpanded = false; showClearReportConfirm = true })
+                            DropdownMenuItem(text = { Text("Send Log") }, leadingIcon = { Icon(Icons.Default.History, null) }, onClick = { menuExpanded = false; showSendLog = true })
+                            DropdownMenuItem(text = { Text("Theme") }, leadingIcon = { Icon(Icons.Default.Palette, null) }, onClick = { menuExpanded = false; showThemeDialog = true })
                             DropdownMenuItem(text = { Text("Instructions") }, leadingIcon = { Icon(Icons.Default.Info, null) }, onClick = { menuExpanded = false; showInstructions = true })
+                            DropdownMenuItem(text = { Text("About / Version") }, leadingIcon = { Icon(Icons.Default.Info, null) }, onClick = { menuExpanded = false; showAbout = true })
                         }
                     }
                 }
@@ -551,19 +772,32 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
             }
 
             if (state.selectedTab == 0) {
-                val filteredReminders = when (reminderFilter) {
-                    "above_90" -> reminderItems.filter { it.row.hasAbove90() }
-                    "not_due_0_30" -> reminderItems.filter { it.row.notDue0To30 > 0.0 && !it.row.hasOverdue() }
-                    "total" -> reminderItems
-                    else -> reminderItems.filter { it.row.hasOverdue() }
-                }.filter { item ->
+                val activeReminderItems = reminderItems.filter { !hiddenNos.contains(it.customerNo) }
+                val baseByPeriod = when (reminderFilter) {
+                    "above_90" -> activeReminderItems.filter { it.row.hasAbove90() }
+                    "not_due_0_30" -> activeReminderItems.filter { it.row.notDue0To30 > 0.0 && !it.row.hasOverdue() }
+                    "overdue_31_plus" -> activeReminderItems.filter { it.row.hasOverdue() }
+                    else -> activeReminderItems
+                }
+                val filteredReminders = baseByPeriod.filter { item ->
                     val q = reminderSearch.trim().lowercase()
-                    q.isBlank() || item.row.customerName.lowercase().contains(q) || item.row.customerNo.lowercase().contains(q)
+                    val qOk = q.isBlank() || item.row.customerName.lowercase().contains(q) || item.row.customerNo.lowercase().contains(q)
+                    val sent = Formatters.isSentToday(item.saved?.lastSentTimestamp)
+                    val sentOk = when (sentFilter) {
+                        "sent" -> sent
+                        "not_sent" -> !sent
+                        else -> true
+                    }
+                    qOk && sentOk
                 }
                 val selectedTotalNotDue = filteredReminders.sumOf { it.row.notDue0To30 }
                 val selectedTotalOverdue = filteredReminders.sumOf { it.row.overdue31Plus }
                 val selectedTotalOutstanding = filteredReminders.sumOf { it.row.totalOutstanding }
                 val selectedSentToday = filteredReminders.count { Formatters.isSentToday(it.saved?.lastSentTimestamp) }
+                val countTotal = activeReminderItems.size
+                val countOverdue = activeReminderItems.count { it.row.hasOverdue() }
+                val countAbove90 = activeReminderItems.count { it.row.hasAbove90() }
+                val countNotDue = activeReminderItems.count { it.row.notDue0To30 > 0.0 && !it.row.hasOverdue() }
 
                 item {
                     SummaryTiles(
@@ -575,25 +809,38 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
                     )
                 }
                 item {
-                    Button(
-                        onClick = { excelPicker.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-excel", "*/*")) },
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).height(52.dp),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Icon(Icons.Default.UploadFile, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text(if (state.reportRows.isEmpty()) "Upload Excel" else "Upload New Excel")
+                    Column {
+                        Button(
+                            onClick = { excelPicker.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-excel", "*/*")) },
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).height(52.dp),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Icon(Icons.Default.UploadFile, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text(if (state.reportRows.isEmpty()) "Upload Excel" else "Upload New Excel")
+                        }
+                        if (state.reportRows.isEmpty()) {
+                            Text(
+                                "Use the same format as template. Wrong format? Download template from menu.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 20.dp)
+                            )
+                        }
                     }
                 }
                 item {
                     var expanded by remember { mutableStateOf(false) }
+                    var sentExpanded by remember { mutableStateOf(false) }
                     val options = listOf(
-                        "total" to "Total Outstanding (All days)",
-                        "overdue_31_plus" to "Overdue (31+ days)",
-                        "above_90" to "Above 90 days (Urgent)",
-                        "not_due_0_30" to "0-30 days (Not due yet)"
+                        "total" to "Total Outstanding (All days) ($countTotal)",
+                        "overdue_31_plus" to "Overdue (31+ days) ($countOverdue)",
+                        "above_90" to "Above 90 days (Urgent) ($countAbove90)",
+                        "not_due_0_30" to "0-30 days (Not due yet) ($countNotDue)"
                     )
-                    val selectedLabel = options.firstOrNull { it.first == reminderFilter }?.second ?: "Total Outstanding (All days)"
+                    val selectedLabel = options.firstOrNull { it.first == reminderFilter }?.second ?: options.first().second
+                    val sentOptions = listOf("all" to "All", "not_sent" to "Not sent (24h)", "sent" to "Sent (24h)")
+                    val sentLabel = sentOptions.firstOrNull { it.first == sentFilter }?.second ?: "All"
                     Column {
                         Card(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
@@ -629,7 +876,24 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
                                     )
                                     DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                                         options.forEach { (key, label) ->
-                                            DropdownMenuItem(text = { Text(label) }, onClick = { reminderFilter = key; expanded = false })
+                                            DropdownMenuItem(text = { Text(label) }, onClick = { reminderFilter = key; appPrefs.reminderFilter = key; expanded = false })
+                                        }
+                                    }
+                                }
+                                ExposedDropdownMenuBox(expanded = sentExpanded, onExpandedChange = { sentExpanded = !sentExpanded }) {
+                                    OutlinedTextField(
+                                        value = sentLabel,
+                                        onValueChange = {},
+                                        readOnly = true,
+                                        label = { Text("Sent status") },
+                                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = sentExpanded) },
+                                        modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(),
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(14.dp)
+                                    )
+                                    DropdownMenu(expanded = sentExpanded, onDismissRequest = { sentExpanded = false }) {
+                                        sentOptions.forEach { (key, label) ->
+                                            DropdownMenuItem(text = { Text(label) }, onClick = { sentFilter = key; appPrefs.sentFilter = key; sentExpanded = false })
                                         }
                                     }
                                 }
@@ -639,40 +903,54 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
                 }
 
                 if (!state.reportRows.isNotEmpty()) {
-                    item { EmptyState("Upload today's Excel report first.\nThen add numbers in Add Numbers page.") }
+                    item { 
+                        EmptyState("Upload today's Excel report first.\nThen add numbers in Add Numbers page.")
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.Center) {
+                            TextButton(onClick = { downloadTemplateLauncher.launch("DueReminders_Excel_Template.xlsx") }) { Text("Download Excel Template") }
+                        }
+                    }
                 } else if (reminderItems.isEmpty()) {
                     item { EmptyState("No saved mobile numbers found for this report.\nGo to Add Numbers page and add numbers.") }
                 } else if (filteredReminders.isEmpty()) {
-                    item { EmptyState("No customers in this list.") }
+                    item {
+                        EmptyState("No customers in this list.")
+                        if (reminderSearch.isNotBlank()) {
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.Center) {
+                                TextButton(onClick = { reminderSearch = "" }) { Text("Clear search") }
+                            }
+                        }
+                    }
                 } else {
-                    items(filteredReminders, key = { "due_${reminderFilter}_${it.customerNo}" }) { item ->
+                    items(filteredReminders, key = { "due_${reminderFilter}_${sentFilter}_${it.customerNo}" }) { item ->
                         DueCustomerCard(
                             item = item,
                             onSend = {
                                 val phone = item.phoneNumber
                                 if (phone.isNullOrBlank()) Toast.makeText(context, "Mobile number not saved. Add number in Add Numbers page.", Toast.LENGTH_SHORT).show()
                                 else pendingSend = item
-                            }
+                            },
+                            onHide = { setHidden(hiddenNos + item.customerNo); Toast.makeText(context, "Hidden for this report", Toast.LENGTH_SHORT).show() },
+                            onDetails = { selectedDetail = item }
                         )
                     }
                 }
             } else {
                 item {
-                    SearchAndFilters(
-                        searchQuery = state.searchQuery,
-                        onSearchChange = vm::onSearchQueryChange,
-                        cityFilter = state.cityFilter,
-                        cities = cities,
-                        onCityChange = vm::onCityFilterChange,
-                        asmFilter = state.asmFilter,
-                        asms = asms,
-                        onAsmChange = vm::onAsmFilterChange,
-                    )
+                    Card(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    ) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Saved numbers (quick access)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text("Only selected customers are shown here for quick number add/edit.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
                 }
                 if (!state.reportRows.isNotEmpty()) {
-                    item { EmptyState("Upload Excel report first from Reminders tab (or Share Excel to this app).\nThen add customer mobile numbers here.") }
+                    item { EmptyState("Upload Excel report first from Reminders tab.\nThen add customer mobile numbers here.") }
                 } else if (filteredAll.isEmpty()) {
-                    item { EmptyState("No customer found for this search/filter.") }
+                    item { EmptyState("Selected customers not found in this report.") }
                 } else {
                     items(filteredAll, key = { "all_${it.customerNo}_${it.customerName}" }) { row ->
                         val saved = savedByNo[row.customerNo]
@@ -1055,44 +1333,43 @@ private fun SmallPill(text: String, bg: Color, fg: Color, icon: androidx.compose
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DueCustomerCard(
-    item: DueCustomer,
-    onSend: () -> Unit,
-) {
+private fun DueCustomerCard(item: DueCustomer, onSend: () -> Unit, onHide: () -> Unit = {}, onDetails: () -> Unit = {}) {
     val row = item.row
     val saved = item.saved
-    val hasPhone = !item.phoneNumber.isNullOrBlank()
-    val urgent = row.hasAbove90()
+    val hasPhone = !saved?.phoneNumber.isNullOrBlank()
     val sentToday = Formatters.isSentToday(saved?.lastSentTimestamp)
-    val onlyNotDue = row.notDue0To30 > 0.0 && !row.hasOverdue()
-    val cardTint = when {
-        sentToday -> Color(0xFF2E9B5F)
-        onlyNotDue -> Color(0xFF3A86D8)
-        else -> Color(0xFFE05A5A)
+    val urgent = row.hasAbove90()
+    val primaryLabel = when {
+        row.hasAbove90() -> "Above 90 Due"
+        row.hasOverdue() -> "Overdue 31+ Due"
+        row.notDue0To30 > 0.0 -> "0–30 Due"
+        else -> "Total Outstanding"
     }
     val primaryAmount = when {
+        row.hasAbove90() -> row.dueAbove90
         row.hasOverdue() -> row.overdue31Plus
         row.notDue0To30 > 0.0 -> row.notDue0To30
         else -> row.totalOutstanding
     }
-    val primaryLabel = when {
-        row.hasAbove90() -> "Above 90 days overdue"
-        row.hasOverdue() -> "Overdue amount (31+ days)"
-        row.notDue0To30 > 0.0 -> "0–30 days amount"
-        else -> "Total outstanding"
-    }
     val primaryColor = when {
-        row.hasAbove90() || row.hasOverdue() -> Color(0xFFD9534F)
-        row.notDue0To30 > 0.0 -> Color(0xFF2E8B57)
+        row.hasAbove90() || row.hasOverdue() -> Color(0xFFC93D39)
+        row.notDue0To30 > 0.0 -> Color(0xFF1F8F5F)
+        else -> Color(0xFF2F6FDB)
+    }
+    val cardTint = when {
+        urgent -> Color(0xFFE45A5A)
+        sentToday -> Color(0xFF43B97A)
+        row.hasOverdue() -> Color(0xFFE07A3A)
+        row.notDue0To30 > 0.0 -> Color(0xFF2E8BCF)
         else -> Color(0xFF2F6FDB)
     }
 
     Card(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp).animateContentSize(),
         shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = cardTint.copy(alpha = 0.08f)),
+        colors = CardDefaults.cardColors(containerColor = cardTint.copy(alpha = 0.07f)),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, cardTint.copy(alpha = 0.22f))
+        border = androidx.compose.foundation.BorderStroke(1.dp, cardTint.copy(alpha = 0.28f))
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.Top) {
@@ -1101,28 +1378,34 @@ private fun DueCustomerCard(
                     Spacer(Modifier.height(4.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         CodeBadge(row.customerNo)
-                        if (urgent) SmallPill("ABOVE 90", Color(0xFFD9534F).copy(alpha=0.10f), Color(0xFFD9534F))
+                        if (urgent) SmallPill("URGENT 90+", Color(0xFFD9534F).copy(alpha=0.12f), Color(0xFFC93D39))
                         if (sentToday) SmallPill("SENT", Color(0xFF2E8B57).copy(alpha=0.14f), Color(0xFF1F7A4A), Icons.Default.CheckCircle)
+                        if (!row.hasOverdue() && row.notDue0To30 > 0.0) SmallPill("0-30 DUE", Color(0xFF2E8BCF).copy(alpha=0.10f), Color(0xFF246FA6))
                     }
                     Spacer(Modifier.height(4.dp))
                     Text("${row.city.ifBlank { "-" }} • ${row.asmName.ifBlank { "-" }}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val sentAt = saved?.lastSentTimestamp
+                    if (sentAt != null && sentAt > 0L) {
+                        val ago = Formatters.timeAgo(sentAt)
+                        Text(if (sentToday) "Last sent: $ago" else "Last sent: ${SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault()).format(Date(sentAt))}", style = MaterialTheme.typography.labelSmall, color = if (sentToday) Color(0xFF1F7A4A) else MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
 
             Spacer(Modifier.height(8.dp))
-            Surface(color = Color.White.copy(alpha = 0.55f), shape = RoundedCornerShape(10.dp)) {
+            Surface(color = Color.White.copy(alpha = 0.72f), shape = RoundedCornerShape(10.dp), border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha=0.35f))) {
                 Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
                     Text(primaryLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
                     Text(Formatters.inr(primaryAmount), style = MaterialTheme.typography.titleMedium, color = primaryColor, fontWeight = FontWeight.ExtraBold)
                     Spacer(Modifier.height(4.dp))
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        AmountMini("0–30", row.notDue0To30, Modifier.weight(1f), Color(0xFF2E8B57))
+                        AmountMini("0–30", row.notDue0To30, Modifier.weight(1f), Color(0xFF1F8F5F))
                         AmountMini("31–90+", row.overdue31Plus, Modifier.weight(1f), Color(0xFFD9534F))
                         AmountMini("Total", row.totalOutstanding, Modifier.weight(1f), Color(0xFF2F6FDB))
                     }
                     if (row.dueAbove90 > 0) {
                         Spacer(Modifier.height(2.dp))
-                        Text("Above 90: ${Formatters.inr(row.dueAbove90)}", style = MaterialTheme.typography.labelSmall, color = Color(0xFFD9534F), fontWeight = FontWeight.Bold)
+                        Text("Above 90: ${Formatters.inr(row.dueAbove90)}", style = MaterialTheme.typography.labelSmall, color = Color(0xFFC93D39), fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -1133,13 +1416,18 @@ private fun DueCustomerCard(
                 Spacer(Modifier.height(8.dp))
                 Button(
                     onClick = onSend,
-                    modifier = Modifier.fillMaxWidth().height(46.dp),
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1F8F4E), contentColor = Color.White)
                 ) {
                     Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text("Send WhatsApp Message", fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.height(4.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = onDetails, modifier = Modifier.weight(1f)) { Text("Details") }
+                    TextButton(onClick = onHide, modifier = Modifier.weight(1f)) { Icon(Icons.Default.VisibilityOff, null, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("Hide/Paid") }
                 }
             } else {
                 Surface(color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha=0.45f), shape = RoundedCornerShape(10.dp)) {
@@ -1173,63 +1461,46 @@ private fun AllCustomerCard(
     onCopyPhone: () -> Unit,
 ) {
     Card(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 7.dp).animateContentSize(),
-        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp).animateContentSize(),
+        shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha=0.25f))
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.Top) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(row.customerName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onSurface)
-                    Spacer(Modifier.height(6.dp))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(row.customerName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.height(4.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                         CodeBadge(row.customerNo)
-                        if (saved != null) SmallPill("NUMBER SAVED", Color(0xFF4CAF7A).copy(alpha=0.12f), Color(0xFF4CAF7A), Icons.Default.CheckCircle)
-                        else SmallPill("NO NUMBER", MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer)
-                        if (row.hasAbove90()) SmallPill("ABOVE 90", Color(0xFFE35D5D).copy(alpha=0.10f), Color(0xFFE35D5D))
+                        if (saved != null) SmallPill("SAVED", Color(0xFF4CAF7A).copy(alpha=0.12f), Color(0xFF2E8B57), Icons.Default.CheckCircle)
                     }
-                    Spacer(Modifier.height(6.dp))
-                    Text("${row.city.ifBlank { "-" }}  •  ${row.asmName.ifBlank { "-" }}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-            }
-            Spacer(Modifier.height(10.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AmountMini("0–30", row.notDue0To30, Modifier.weight(1f), Color(0xFF4CAF7A))
-                AmountMini("31–90+", row.overdue31Plus, Modifier.weight(1f), Color(0xFFE35D5D))
-                AmountMini("Total", row.totalOutstanding, Modifier.weight(1f), Color(0xFF4F8BFF))
             }
 
-            Spacer(Modifier.height(10.dp))
             if (saved?.phoneNumber != null) {
-                Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha=0.45f), shape = RoundedCornerShape(12.dp)) {
-                    Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Phone, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Spacer(Modifier.width(8.dp))
-                        Text(Formatters.displayPhone(saved.phoneNumber), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
-                        IconButton(onClick = onCopyPhone) { Icon(Icons.Default.ContentCopy, contentDescription = "Copy") }
+                Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha=0.35f), shape = RoundedCornerShape(10.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(Formatters.displayPhone(saved.phoneNumber), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+                        IconButton(onClick = onCopyPhone, modifier = Modifier.size(34.dp)) { Icon(Icons.Default.ContentCopy, contentDescription = "Copy", modifier = Modifier.size(18.dp)) }
                     }
                 }
-                Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    OutlinedButton(onClick = onCall, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) { Text("Call") }
-                    OutlinedButton(onClick = onSend, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) { Text("WhatsApp") }
+                    OutlinedButton(onClick = onCall, modifier = Modifier.weight(1f).height(40.dp), shape = RoundedCornerShape(10.dp), contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Call") }
+                    OutlinedButton(onClick = onPickContact, modifier = Modifier.weight(1f).height(40.dp), shape = RoundedCornerShape(10.dp), contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Change Contact") }
                 }
-                Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    OutlinedButton(onClick = onPickContact, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) { Text("Change Contact") }
-                    OutlinedButton(onClick = onManualPhone, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) { Text("Edit Number") }
+                    OutlinedButton(onClick = onManualPhone, modifier = Modifier.weight(1f).height(40.dp), shape = RoundedCornerShape(10.dp), contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Edit Number") }
+                    TextButton(onClick = onRemove, modifier = Modifier.weight(1f).height(40.dp)) { Text("Remove", color = MaterialTheme.colorScheme.error) }
                 }
-                TextButton(onClick = onRemove) { Text("Remove from My List", color = MaterialTheme.colorScheme.error) }
             } else {
-                Spacer(Modifier.height(4.dp))
-                Button(onClick = onPickContact, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(14.dp)) {
-                    Icon(Icons.Default.PersonAdd, contentDescription = null)
+                Button(onClick = onPickContact, modifier = Modifier.fillMaxWidth().height(44.dp), shape = RoundedCornerShape(12.dp)) {
+                    Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text("Add Number (Pick Contact)")
                 }
-                Spacer(Modifier.height(8.dp))
-                OutlinedButton(onClick = onManualPhone, modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(14.dp)) {
+                OutlinedButton(onClick = onManualPhone, modifier = Modifier.fillMaxWidth().height(42.dp), shape = RoundedCornerShape(12.dp)) {
                     Text("Type Number Manually")
                 }
             }

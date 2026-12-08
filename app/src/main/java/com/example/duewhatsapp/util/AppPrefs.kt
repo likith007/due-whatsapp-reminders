@@ -1,0 +1,42 @@
+package com.example.duewhatsapp.util
+
+import android.content.Context
+import org.json.JSONArray
+
+class AppPrefs(context: Context) {
+    private val prefs = context.getSharedPreferences("due_reminders_prefs", Context.MODE_PRIVATE)
+
+    var reminderFilter: String
+        get() = prefs.getString("reminder_filter", "total") ?: "total"
+        set(value) { prefs.edit().putString("reminder_filter", value).apply() }
+
+    var sentFilter: String
+        get() = prefs.getString("sent_filter", "all") ?: "all" // all|sent|not_sent
+        set(value) { prefs.edit().putString("sent_filter", value).apply() }
+
+    var themeMode: String
+        get() = prefs.getString("theme_mode", "green") ?: "green" // green|blue|contrast
+        set(value) { prefs.edit().putString("theme_mode", value).apply() }
+
+    var numbersSavedSinceBackup: Int
+        get() = prefs.getInt("numbers_saved_since_backup", 0)
+        set(value) { prefs.edit().putInt("numbers_saved_since_backup", value).apply() }
+
+    var lastBackupAt: Long
+        get() = prefs.getLong("last_backup_at", 0L)
+        set(value) { prefs.edit().putLong("last_backup_at", value).apply() }
+
+    fun getHiddenForReport(reportKey: String): Set<String> {
+        val raw = prefs.getString("hidden_$reportKey", null) ?: return emptySet()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildSet { for (i in 0 until arr.length()) add(arr.optString(i)) }.filter { it.isNotBlank() }.toSet()
+        }.getOrDefault(emptySet())
+    }
+
+    fun setHiddenForReport(reportKey: String, values: Set<String>) {
+        val arr = JSONArray()
+        values.forEach { arr.put(it) }
+        prefs.edit().putString("hidden_$reportKey", arr.toString()).apply()
+    }
+}

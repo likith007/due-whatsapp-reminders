@@ -40,6 +40,10 @@ class CustomerRepository(context: Context) {
         reportCache.load()
     }
 
+    suspend fun clearLastReport() = withContext(Dispatchers.IO) {
+        reportCache.clear()
+    }
+
     suspend fun exportBackup(uri: Uri): Int = withContext(Dispatchers.IO) {
         val all = dao.getAll()
         backupManager.exportToUri(uri, all)

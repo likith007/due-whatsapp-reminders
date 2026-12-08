@@ -32,8 +32,8 @@ android {
         applicationId = "in.likith007.duereminders"
         minSdk = 26
         targetSdk = 34
-        versionCode = 26
-        versionName = "1.9.1"
+        versionCode = 27
+        versionName = "2.0.0"
         vectorDrawables { useSupportLibrary = true }
     }
 

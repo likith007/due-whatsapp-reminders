@@ -196,7 +196,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun cancelContactLink() { pendingContact.value = null }
 
-    fun confirmContactLink() {
+    fun confirmContactLink(onSaved: (() -> Unit)? = null) {
         val p = pendingContact.value ?: return
         viewModelScope.launch {
             val existing = uiState.value.savedCustomers.find { it.customerNo == p.customerNo }
@@ -213,13 +213,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             )
             pendingContact.value = null
             message.value = "Number saved for ${p.customerName}."
+            onSaved?.invoke()
         }
     }
 
     fun openManualPhone(row: CustomerRow) { manualPhoneTarget.value = row }
     fun closeManualPhone() { manualPhoneTarget.value = null }
 
-    fun saveManualPhone(row: CustomerRow, phoneRaw: String) {
+    fun saveManualPhone(row: CustomerRow, phoneRaw: String, onSaved: (() -> Unit)? = null) {
         val normalized = Formatters.normalizePhone(phoneRaw)
         if (normalized == null) {
             error.value = "Enter a valid phone number (10 digits)."
@@ -240,6 +241,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             )
             manualPhoneTarget.value = null
             message.value = "Number saved for ${row.customerName}."
+            onSaved?.invoke()
         }
     }
 
@@ -255,13 +257,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
 
-    fun exportBackup(uri: Uri) {
+    fun exportBackup(uri: Uri, onDone: ((Int) -> Unit)? = null) {
         viewModelScope.launch {
             loading.value = true
             error.value = null
             try {
                 val count = repo.exportBackup(uri)
                 message.value = "Backup saved ($count customers)."
+                onDone?.invoke(count)
             } catch (e: Exception) {
                 error.value = "Backup export failed: ${e.message ?: "unknown error"}"
             } finally {
@@ -270,18 +273,29 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun importBackup(uri: Uri) {
+    fun importBackup(uri: Uri, onDone: ((Int) -> Unit)? = null) {
         viewModelScope.launch {
             loading.value = true
             error.value = null
             try {
                 val count = repo.importBackup(uri)
                 message.value = "Backup restored ($count customers)."
+                onDone?.invoke(count)
             } catch (e: Exception) {
                 error.value = "Backup import failed: ${e.message ?: "unknown error"}"
             } finally {
                 loading.value = false
             }
+        }
+    }
+
+    fun clearLoadedReport() {
+        viewModelScope.launch {
+            runCatching { repo.clearLastReport() }
+            reportRows.value = emptyList()
+            lastReportName.value = null
+            lastReportSavedAt.value = null
+            message.value = "Loaded report cleared. Saved numbers are kept."
         }
     }
 }

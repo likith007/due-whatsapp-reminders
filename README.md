@@ -8,12 +8,13 @@ Simple Android app to upload daily customer outstanding Excel (`.xlsx`) reports 
 - Two tabs: **Reminders** and **Add Numbers**.
 - Save customer mobile numbers once (Room DB, keyed by **Customer No.**).
 - Contact picker uses Android `ACTION_PICK` (no `READ_CONTACTS` permission). Manual number entry also supported.
-- Reminders filter: **Total Outstanding (All days)** / **Overdue (31+ days)** / **Above 90 days (Urgent)** / **0-30 days (Not due yet)**.
-- Search customers by name/code in Reminders and Add Numbers.
-- WhatsApp message preview before opening WhatsApp.
-- Sent badge/status stays for 24 hours after sending.
-- Backup/Restore saved number mappings (JSON).
-- In-app update check (GitHub latest release).
+- Reminders filters: **Total / Overdue 31+ / Above 90 / 0-30** + **Sent/Not sent (24h)** + search.
+- Shows counts in filter list, last sent time, and upload status (`Now/Today/Yesterday/Date`).
+- WhatsApp message preview before opening WhatsApp; marks as sent (24h) when WhatsApp opens.
+- Hide/Paid for current report (local only) and customer details view.
+- Backup/Restore saved number mappings (JSON) with restore confirmation and backup reminder.
+- Menu: Auto Update, Backup/Import, Download Excel Template, Clear Report, Send Log, Theme, Instructions, About.
+- Light themes: Green / Blue Professional / High Contrast.
 - Data stays on device (no server upload).
 
 ## Excel Template (Common Format)

@@ -103,4 +103,18 @@ object Formatters {
             else -> java.text.SimpleDateFormat("dd MMM yyyy", inLocale).format(java.util.Date(savedAt))
         }
     }
+
+    fun timeAgo(ts: Long, now: Long = System.currentTimeMillis()): String {
+        val diff = (now - ts).coerceAtLeast(0L)
+        val mins = diff / 60000L
+        val hrs = mins / 60L
+        val days = hrs / 24L
+        return when {
+            mins < 1 -> "just now"
+            mins < 60 -> "${mins}m ago"
+            hrs < 24 -> "${hrs}h ago"
+            days == 1L -> "1 day ago"
+            else -> "${days} days ago"
+        }
+    }
 }
