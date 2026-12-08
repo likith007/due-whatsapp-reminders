@@ -1,13 +1,15 @@
 package com.example.duewhatsapp.ui.theme
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
 enum class AppThemeMode(val key: String, val label: String) {
-    GREEN("green", "Green (Default)"),
-    BLUE("blue", "Blue Professional"),
+    GREEN("green", "Green (Light)"),
+    BLUE("blue", "Blue (Light)"),
+    DARK("dark", "Dark"),
     CONTRAST("contrast", "High Contrast");
 
     companion object {
@@ -87,10 +89,34 @@ private fun contrast() = lightColorScheme(
     onError = Color.White,
 )
 
+private fun dark() = darkColorScheme(
+    primary = Color(0xFF5FD6B0),
+    onPrimary = Color(0xFF00382A),
+    primaryContainer = Color(0xFF145243),
+    onPrimaryContainer = Color(0xFFCFFAE9),
+    secondary = Color(0xFF8AB4FF),
+    onSecondary = Color(0xFF082E66),
+    secondaryContainer = Color(0xFF27406B),
+    onSecondaryContainer = Color(0xFFDCE9FF),
+    tertiary = Color(0xFFF2C36B),
+    onTertiary = Color(0xFF3D2A00),
+    tertiaryContainer = Color(0xFF5A430F),
+    onTertiaryContainer = Color(0xFFFFE7B8),
+    background = Color(0xFF0F1514),
+    onBackground = Color(0xFFE4ECE9),
+    surface = Color(0xFF151D1B),
+    onSurface = Color(0xFFE4ECE9),
+    surfaceVariant = Color(0xFF24302D),
+    onSurfaceVariant = Color(0xFFB9C8C2),
+    outline = Color(0xFF6F827B),
+    error = Color(0xFFFF8A84),
+    onError = Color(0xFF5A1110),
+)
+
 @Composable
 fun DueWhatsAppTheme(
     themeMode: AppThemeMode = AppThemeMode.GREEN,
-    darkTheme: Boolean = false, // kept for compatibility; app stays light
+    darkTheme: Boolean = false, // kept for compatibility
     dynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {
@@ -98,6 +124,7 @@ fun DueWhatsAppTheme(
         AppThemeMode.GREEN -> green()
         AppThemeMode.BLUE -> blue()
         AppThemeMode.CONTRAST -> contrast()
+        AppThemeMode.DARK -> dark()
     }
     MaterialTheme(
         colorScheme = colors,

@@ -1,11 +1,12 @@
-# Due Reminders (Android / Kotlin / Compose)
+# Duesy (Android / Kotlin / Compose)
 
-Simple Android app to upload daily customer outstanding Excel (`.xlsx`) reports and send WhatsApp payment reminders.
+Duesy is a simple Android app to upload daily customer outstanding Excel (`.xlsx`) reports and send WhatsApp payment reminders.
 
 ## Features
 - Upload `.xlsx` report (or Share/Open Excel into the app).
 - Remembers last uploaded report locally (until next upload/share).
 - Two tabs: **Reminders** and **Add Numbers**.
+- App name: **Duesy** (single-word, easy).
 - Save customer mobile numbers once (Room DB, keyed by **Customer No.**).
 - Contact picker uses Android `ACTION_PICK` (no `READ_CONTACTS` permission). Manual number entry also supported.
 - Reminders filters: **Total / Overdue 31+ / Above 90 / 0-30** + **Sent/Not sent (24h)** + search.

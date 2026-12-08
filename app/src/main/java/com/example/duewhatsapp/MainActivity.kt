@@ -294,6 +294,7 @@ fun DueAppScreen(
     val appPrefs = remember { prefs ?: AppPrefs(context.applicationContext) }
     var reminderFilter by rememberSaveable { mutableStateOf(appPrefs.reminderFilter) }
     var reminderSearch by rememberSaveable { mutableStateOf("") }
+    var showSearchField by rememberSaveable { mutableStateOf(false) }
     var showAbout by remember { mutableStateOf(false) }
     var showThemeDialog by remember { mutableStateOf(false) }
     var pendingImportUri by remember { mutableStateOf<Uri?>(null) }
@@ -309,12 +310,6 @@ fun DueAppScreen(
         }.getOrNull()
     }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-    val reportKey = remember(state.lastReportName, state.lastReportSavedAt, state.reportRows.size) {
-        "${state.lastReportName ?: "no"}_${state.lastReportSavedAt ?: 0}_${state.reportRows.size}"
-    }
-    var hiddenNos by remember(reportKey) { mutableStateOf(appPrefs.getHiddenForReport(reportKey)) }
-    fun setHidden(updated: Set<String>) { hiddenNos = updated; appPrefs.setHiddenForReport(reportKey, updated) }
-
 
 
     val cities = remember(state.reportRows) { listOf("All Cities") + state.reportRows.map { it.city.trim() }.filter { it.isNotBlank() }.distinct().sorted() }
@@ -494,7 +489,7 @@ fun DueAppScreen(
             confirmButton = {
                 Button(enabled = !downloadingUpdate, onClick = {
                     if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O && !UpdateChecker.canInstallPackages(context)) {
-                        Toast.makeText(context, "Allow app installs for Due Reminders, then try again.", Toast.LENGTH_LONG).show()
+                        Toast.makeText(context, "Allow app installs for Duesy, then try again.", Toast.LENGTH_LONG).show()
                         UpdateChecker.openUnknownAppSourcesSettings(context)
                         return@Button
                     }
@@ -573,13 +568,21 @@ fun DueAppScreen(
         AlertDialog(
             onDismissRequest = { showThemeDialog = false },
             icon = { Icon(Icons.Default.Palette, contentDescription = null) },
-            title = { Text("Theme", fontWeight = FontWeight.Bold) },
+            title = { Text("Choose theme", fontWeight = FontWeight.Bold) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     AppThemeMode.entries.forEach { mode ->
                         val selected = mode == themeMode
-                        TextButton(onClick = { onThemeChange(mode); showThemeDialog = false }, modifier = Modifier.fillMaxWidth()) {
-                            Text(if (selected) "✓ ${mode.label}" else mode.label, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+                        Surface(
+                            onClick = { onThemeChange(mode); showThemeDialog = false },
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha=0.45f),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary.copy(alpha=0.4f) else MaterialTheme.colorScheme.outline.copy(alpha=0.2f))
+                        ) {
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(mode.label, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, modifier = Modifier.weight(1f))
+                                if (selected) Icon(Icons.Default.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            }
                         }
                     }
                 }
@@ -596,7 +599,7 @@ fun DueAppScreen(
             title = { Text("About", fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Due Reminders v${BuildConfig.VERSION_NAME}")
+                    Text("Duesy v${BuildConfig.VERSION_NAME}")
                     Text("Package: ${context.packageName}", style = MaterialTheme.typography.bodySmall)
                     Text("Data stays on your device. No server upload.", style = MaterialTheme.typography.bodySmall)
                     val last = appPrefs.lastBackupAt
@@ -671,7 +674,7 @@ fun DueAppScreen(
             TopAppBar(
                 title = {
                     Column {
-                        Text("Payment Reminder", fontWeight = FontWeight.Bold)
+                        Text("Duesy", fontWeight = FontWeight.Bold)
                         Text(
                             "Last upload: ${Formatters.reportUploadedLabel(state.lastReportSavedAt)}",
                             style = MaterialTheme.typography.bodySmall,
@@ -695,14 +698,19 @@ fun DueAppScreen(
                         IconButton(onClick = { menuExpanded = true }) {
                             Icon(Icons.Default.Menu, contentDescription = "Menu")
                         }
-                        DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                            DropdownMenuItem(text = { Text("Auto Update") }, leadingIcon = { Icon(Icons.Default.SystemUpdate, null) }, onClick = { menuExpanded = false; checkUpdates(manual = true) })
+                        DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }, modifier = Modifier.width(260.dp)) {
+                            Text("Data", modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                             DropdownMenuItem(text = { Text("Backup Numbers") }, leadingIcon = { Icon(Icons.Default.FileDownload, null) }, onClick = { menuExpanded = false; exportBackupNow("due_whatsapp_backup_${SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())}.json") })
                             DropdownMenuItem(text = { Text("Import Backup") }, leadingIcon = { Icon(Icons.Default.Restore, null) }, onClick = { menuExpanded = false; importBackupLauncher.launch(arrayOf("application/json", "text/*", "*/*")) })
-                            DropdownMenuItem(text = { Text("Download Excel Template") }, leadingIcon = { Icon(Icons.Default.Description, null) }, onClick = { menuExpanded = false; downloadTemplateLauncher.launch("DueReminders_Excel_Template.xlsx") })
                             DropdownMenuItem(text = { Text("Clear Loaded Report") }, leadingIcon = { Icon(Icons.Default.DeleteSweep, null) }, onClick = { menuExpanded = false; showClearReportConfirm = true })
+                            HorizontalDivider()
+                            Text("Tools", modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                            DropdownMenuItem(text = { Text("Download Excel Template") }, leadingIcon = { Icon(Icons.Default.Description, null) }, onClick = { menuExpanded = false; downloadTemplateLauncher.launch("DueReminders_Excel_Template.xlsx") })
                             DropdownMenuItem(text = { Text("Send Log") }, leadingIcon = { Icon(Icons.Default.History, null) }, onClick = { menuExpanded = false; showSendLog = true })
                             DropdownMenuItem(text = { Text("Theme") }, leadingIcon = { Icon(Icons.Default.Palette, null) }, onClick = { menuExpanded = false; showThemeDialog = true })
+                            HorizontalDivider()
+                            Text("App", modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                            DropdownMenuItem(text = { Text("Auto Update") }, leadingIcon = { Icon(Icons.Default.SystemUpdate, null) }, onClick = { menuExpanded = false; checkUpdates(manual = true) })
                             DropdownMenuItem(text = { Text("Instructions") }, leadingIcon = { Icon(Icons.Default.Info, null) }, onClick = { menuExpanded = false; showInstructions = true })
                             DropdownMenuItem(text = { Text("About / Version") }, leadingIcon = { Icon(Icons.Default.Info, null) }, onClick = { menuExpanded = false; showAbout = true })
                         }
@@ -712,7 +720,7 @@ fun DueAppScreen(
         },
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
-            Surface(color = Color.White.copy(alpha = 0.96f), shadowElevation = 10.dp) {
+            Surface(color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f), shadowElevation = 10.dp) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -725,8 +733,8 @@ fun DueAppScreen(
                         modifier = Modifier.weight(1f).height(52.dp),
                         shape = RoundedCornerShape(16.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = if (state.selectedTab == 0) Color(0xFF1E8E72) else Color(0xFFEAF2EF),
-                            contentColor = if (state.selectedTab == 0) Color.White else Color(0xFF20312C)
+                            containerColor = if (state.selectedTab == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = if (state.selectedTab == 0) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
                         )
                     ) { Text("Reminders", fontWeight = FontWeight.Bold) }
                     Button(
@@ -734,8 +742,8 @@ fun DueAppScreen(
                         modifier = Modifier.weight(1f).height(52.dp),
                         shape = RoundedCornerShape(16.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = if (state.selectedTab == 1) Color(0xFF2F7FD8) else Color(0xFFEAF2EF),
-                            contentColor = if (state.selectedTab == 1) Color.White else Color(0xFF20312C)
+                            containerColor = if (state.selectedTab == 1) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = if (state.selectedTab == 1) MaterialTheme.colorScheme.onSecondary else MaterialTheme.colorScheme.onSurface
                         )
                     ) { Text("Add Numbers", fontWeight = FontWeight.Bold) }
                 }
@@ -750,13 +758,33 @@ fun DueAppScreen(
                 .background(
                     Brush.verticalGradient(
                         listOf(
-                            Color(0xFFEAF8F2),
-                            Color(0xFFF6FAFF),
-                            Color(0xFFF8FAF9)
+                            MaterialTheme.colorScheme.background,
+                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                            MaterialTheme.colorScheme.background
                         )
                     )
                 )
         ) {
+        val activeReminderItems = reminderItems
+        val baseByPeriod = when (reminderFilter) {
+            "above_90" -> activeReminderItems.filter { it.row.hasAbove90() }
+            "not_due_0_30" -> activeReminderItems.filter { it.row.notDue0To30 > 0.0 && !it.row.hasOverdue() }
+            "overdue_31_plus" -> activeReminderItems.filter { it.row.hasOverdue() }
+            else -> activeReminderItems
+        }
+        val filteredReminders = baseByPeriod.filter { item ->
+            val q = reminderSearch.trim().lowercase()
+            q.isBlank() || item.row.customerName.lowercase().contains(q) || item.row.customerNo.lowercase().contains(q)
+        }
+        val selectedTotalNotDue = filteredReminders.sumOf { it.row.notDue0To30 }
+        val selectedTotalOverdue = filteredReminders.sumOf { it.row.overdue31Plus }
+        val selectedTotalOutstanding = filteredReminders.sumOf { it.row.totalOutstanding }
+        val selectedSentToday = filteredReminders.count { Formatters.isSentToday(it.saved?.lastSentTimestamp) }
+        val countTotal = activeReminderItems.size
+        val countOverdue = activeReminderItems.count { it.row.hasOverdue() }
+        val countAbove90 = activeReminderItems.count { it.row.hasAbove90() }
+        val countNotDue = activeReminderItems.count { it.row.notDue0To30 > 0.0 && !it.row.hasOverdue() }
+
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
@@ -769,25 +797,6 @@ fun DueAppScreen(
             }
 
             if (state.selectedTab == 0) {
-                val activeReminderItems = reminderItems.filter { !hiddenNos.contains(it.customerNo) }
-                val baseByPeriod = when (reminderFilter) {
-                    "above_90" -> activeReminderItems.filter { it.row.hasAbove90() }
-                    "not_due_0_30" -> activeReminderItems.filter { it.row.notDue0To30 > 0.0 && !it.row.hasOverdue() }
-                    "overdue_31_plus" -> activeReminderItems.filter { it.row.hasOverdue() }
-                    else -> activeReminderItems
-                }
-                val filteredReminders = baseByPeriod.filter { item ->
-                    val q = reminderSearch.trim().lowercase()
-                    q.isBlank() || item.row.customerName.lowercase().contains(q) || item.row.customerNo.lowercase().contains(q)
-                }
-                val selectedTotalNotDue = filteredReminders.sumOf { it.row.notDue0To30 }
-                val selectedTotalOverdue = filteredReminders.sumOf { it.row.overdue31Plus }
-                val selectedTotalOutstanding = filteredReminders.sumOf { it.row.totalOutstanding }
-                val selectedSentToday = filteredReminders.count { Formatters.isSentToday(it.saved?.lastSentTimestamp) }
-                val countTotal = activeReminderItems.size
-                val countOverdue = activeReminderItems.count { it.row.hasOverdue() }
-                val countAbove90 = activeReminderItems.count { it.row.hasAbove90() }
-                val countNotDue = activeReminderItems.count { it.row.notDue0To30 > 0.0 && !it.row.hasOverdue() }
 
                 item {
                     SummaryTiles(
@@ -821,7 +830,6 @@ fun DueAppScreen(
                 }
                 item {
                     var expanded by remember { mutableStateOf(false) }
-                    var showSearch by rememberSaveable { mutableStateOf(false) }
                     val options = listOf(
                         "total" to "Total Outstanding (All days) ($countTotal)",
                         "overdue_31_plus" to "Overdue (31+ days) ($countOverdue)",
@@ -829,32 +837,26 @@ fun DueAppScreen(
                         "not_due_0_30" to "0-30 days (Not due yet) ($countNotDue)"
                     )
                     val selectedLabel = options.firstOrNull { it.first == reminderFilter }?.second ?: options.first().second
-                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = !expanded }, modifier = Modifier.weight(1f)) {
-                                OutlinedTextField(
-                                    value = selectedLabel,
-                                    onValueChange = {},
-                                    readOnly = true,
-                                    label = { Text("Due period") },
-                                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-                                    modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(),
-                                    singleLine = true,
-                                    shape = RoundedCornerShape(14.dp)
-                                )
-                                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                                    options.forEach { (key, label) ->
-                                        DropdownMenuItem(text = { Text(label) }, onClick = { reminderFilter = key; appPrefs.reminderFilter = key; expanded = false })
-                                    }
-                                }
-                            }
-                            Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.primaryContainer, shadowElevation = 2.dp) {
-                                IconButton(onClick = { showSearch = !showSearch; if (!showSearch) reminderSearch = "" }) {
-                                    Icon(Icons.Default.Search, contentDescription = "Search", tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Column(modifier = Modifier.padding(start = 16.dp, end = 72.dp, top = 6.dp, bottom = 8.dp)) {
+                        ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = !expanded }) {
+                            OutlinedTextField(
+                                value = selectedLabel,
+                                onValueChange = {},
+                                readOnly = true,
+                                label = { Text("Due period") },
+                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+                                modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(),
+                                singleLine = true,
+                                shape = RoundedCornerShape(14.dp)
+                            )
+                            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                                options.forEach { (key, label) ->
+                                    DropdownMenuItem(text = { Text(label) }, onClick = { reminderFilter = key; appPrefs.reminderFilter = key; expanded = false })
                                 }
                             }
                         }
-                        if (showSearch) {
+                        if (showSearchField) {
+                            Spacer(Modifier.height(8.dp))
                             OutlinedTextField(
                                 value = reminderSearch,
                                 onValueChange = { reminderSearch = it },
@@ -864,11 +866,7 @@ fun DueAppScreen(
                                 placeholder = { Text("Search name / code") },
                                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                                 trailingIcon = {
-                                    if (reminderSearch.isNotBlank()) {
-                                        IconButton(onClick = { reminderSearch = "" }) { Icon(Icons.Default.Clear, contentDescription = "Clear") }
-                                    } else {
-                                        IconButton(onClick = { showSearch = false; reminderSearch = "" }) { Icon(Icons.Default.Close, contentDescription = "Close") }
-                                    }
+                                    IconButton(onClick = { reminderSearch = ""; showSearchField = false }) { Icon(Icons.Default.Close, contentDescription = "Close search") }
                                 }
                             )
                         }
@@ -902,7 +900,6 @@ fun DueAppScreen(
                                 if (phone.isNullOrBlank()) Toast.makeText(context, "Mobile number not saved. Add number in Add Numbers page.", Toast.LENGTH_SHORT).show()
                                 else pendingSend = item
                             },
-                            onHide = { setHidden(hiddenNos + item.customerNo); Toast.makeText(context, "Hidden for this report", Toast.LENGTH_SHORT).show() },
                             onDetails = { selectedDetail = item }
                         )
                     }
@@ -942,6 +939,20 @@ fun DueAppScreen(
             }
         }
 
+        if (state.selectedTab == 0) {
+            Surface(
+                onClick = { showSearchField = !showSearchField; if (!showSearchField) reminderSearch = "" },
+                modifier = Modifier.align(Alignment.TopEnd).padding(top = 186.dp, end = 12.dp),
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.tertiary,
+                shadowElevation = 8.dp
+            ) {
+                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Default.Search, contentDescription = "Search", tint = MaterialTheme.colorScheme.onTertiary)
+                }
+            }
+        }
+
         val canScroll by remember {
             derivedStateOf {
                 val info = listState.layoutInfo
@@ -967,12 +978,16 @@ fun DueAppScreen(
             val currentPx = (listState.firstVisibleItemIndex * avgItemSize) + listState.firstVisibleItemScrollOffset
             val progress = (currentPx / scrollableContentPx).coerceIn(0f, 1f)
             val shownOffset = (progress * maxThumbOffset).coerceIn(0f, maxThumbOffset)
+            val hintList = if (state.selectedTab == 0) filteredReminders.map { it.row.customerName } else filteredAll.map { it.customerName }
+            val currentIndex = (listState.firstVisibleItemIndex - 1).coerceIn(0, (hintList.size - 1).coerceAtLeast(0))
+            val scrollHint = hintList.getOrNull(currentIndex)?.trim()?.firstOrNull()?.uppercaseChar()?.toString() ?: "•"
+            var isDraggingThumb by remember { mutableStateOf(false) }
 
             Box(
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
                     .padding(end = 3.dp, top = 10.dp, bottom = 10.dp)
-                    .width(22.dp)
+                    .width(26.dp)
                     .fillMaxHeight()
                     .onSizeChanged { trackHeightPx = it.height.coerceAtLeast(1) }
             ) {
@@ -991,23 +1006,39 @@ fun DueAppScreen(
                             RoundedCornerShape(6.dp)
                         )
                 )
+                if (isDraggingThumb || listState.isScrollInProgress) {
+                    Surface(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .offset { IntOffset((-34).dp.roundToPx(), shownOffset.roundToInt()) },
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        shadowElevation = 4.dp
+                    ) {
+                        Text(scrollHint, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    }
+                }
                 Box(
                     modifier = Modifier
                         .offset { IntOffset(0, shownOffset.roundToInt()) }
                         .align(Alignment.TopCenter)
-                        .width(14.dp)
+                        .width(16.dp)
                         .height(52.dp)
                         .background(
                             Brush.verticalGradient(
                                 listOf(
-                                    Color(0xFF38A98A).copy(alpha = 0.95f),
-                                    Color(0xFF2F7FD8).copy(alpha = 0.90f)
+                                    Color(0xFF1FA37A).copy(alpha = 0.96f),
+                                    Color(0xFF2F7FD8).copy(alpha = 0.92f)
                                 )
                             ),
                             RoundedCornerShape(8.dp)
                         )
-                        .pointerInput(maxThumbOffset) {
-                            detectVerticalDragGestures { change, dragAmount ->
+                        .pointerInput(maxThumbOffset, scrollableContentPx) {
+                            detectVerticalDragGestures(
+                                onDragStart = { isDraggingThumb = true },
+                                onDragEnd = { isDraggingThumb = false },
+                                onDragCancel = { isDraggingThumb = false }
+                            ) { change, dragAmount ->
                                 change.consume()
                                 if (maxThumbOffset <= 1f) return@detectVerticalDragGestures
                                 val ratio = scrollableContentPx / maxThumbOffset
@@ -1026,7 +1057,7 @@ fun DueAppScreen(
                                     .padding(vertical = 2.dp)
                                     .width(8.dp)
                                     .height(1.dp)
-                                    .background(Color.White.copy(alpha = 0.85f), RoundedCornerShape(1.dp))
+                                    .background(Color.White.copy(alpha = 0.9f), RoundedCornerShape(1.dp))
                             )
                         }
                     }
@@ -1117,10 +1148,10 @@ private fun SummaryTiles(
 private fun BigStatTile(title: String, value: String, bg: Color, fg: Color, modifier: Modifier = Modifier) {
     Card(
         modifier = modifier,
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.92f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, fg.copy(alpha = 0.18f))
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, fg.copy(alpha = 0.20f))
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
@@ -1298,7 +1329,7 @@ private fun SmallPill(text: String, bg: Color, fg: Color, icon: androidx.compose
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DueCustomerCard(item: DueCustomer, onSend: () -> Unit, onHide: () -> Unit = {}, onDetails: () -> Unit = {}) {
+private fun DueCustomerCard(item: DueCustomer, onSend: () -> Unit, onDetails: () -> Unit = {}) {
     val row = item.row
     val saved = item.saved
     val hasPhone = !saved?.phoneNumber.isNullOrBlank()
@@ -1332,47 +1363,54 @@ private fun DueCustomerCard(item: DueCustomer, onSend: () -> Unit, onHide: () ->
     Card(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp).animateContentSize(),
         shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = cardTint.copy(alpha = 0.06f)),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, cardTint.copy(alpha = 0.24f))
+        border = androidx.compose.foundation.BorderStroke(1.dp, cardTint.copy(alpha = 0.28f))
     ) {
         Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp)) {
             Row(verticalAlignment = Alignment.Top) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(row.customerName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.height(2.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(row.customerNo, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-                        if (urgent) SmallPill("90+", Color(0xFFD9534F).copy(alpha=0.10f), Color(0xFFC93D39))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        CodeBadge(row.customerNo)
+                        if (urgent) SmallPill("URGENT 90+", Color(0xFFD9534F).copy(alpha=0.10f), Color(0xFFC93D39))
                         if (sentToday) SmallPill("SENT", Color(0xFF2E8B57).copy(alpha=0.12f), Color(0xFF1F7A4A), Icons.Default.CheckCircle)
+                        if (!row.hasOverdue() && row.notDue0To30 > 0.0) SmallPill("0-30 DUE", Color(0xFF2E8BCF).copy(alpha=0.10f), Color(0xFF246FA6))
                     }
+                    Spacer(Modifier.height(2.dp))
                     Text("${row.city.ifBlank { "-" }} • ${row.asmName.ifBlank { "-" }}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val sentAt = saved?.lastSentTimestamp
+                    if (sentAt != null && sentAt > 0L) {
+                        Text(
+                            if (sentToday) "Last sent: ${Formatters.timeAgo(sentAt)}" else "Last sent: ${SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault()).format(Date(sentAt))}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (sentToday) Color(0xFF1F7A4A) else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
 
             Spacer(Modifier.height(6.dp))
-            Surface(color = Color.White.copy(alpha = 0.70f), shape = RoundedCornerShape(8.dp), border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha=0.25f))) {
-                Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(primaryLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(Formatters.inr(primaryAmount), style = MaterialTheme.typography.titleSmall, color = primaryColor, fontWeight = FontWeight.ExtraBold)
+            Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f), shape = RoundedCornerShape(8.dp), border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha=0.25f))) {
+                Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp)) {
+                    Text(primaryLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
+                    Text(Formatters.inr(primaryAmount), style = MaterialTheme.typography.titleSmall, color = primaryColor, fontWeight = FontWeight.ExtraBold)
+                    Spacer(Modifier.height(4.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        AmountMini("0–30", row.notDue0To30, Modifier.weight(1f), Color(0xFF1F8F5F))
+                        AmountMini("31–90+", row.overdue31Plus, Modifier.weight(1f), Color(0xFFD9534F))
+                        AmountMini("Total", row.totalOutstanding, Modifier.weight(1f), MaterialTheme.colorScheme.secondary)
                     }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Total", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(Formatters.inr(row.totalOutstanding), style = MaterialTheme.typography.bodyMedium, color = Color(0xFF2F6FDB), fontWeight = FontWeight.Bold, maxLines = 1)
+                    if (row.dueAbove90 > 0) {
+                        Text("Above 90: ${Formatters.inr(row.dueAbove90)}", style = MaterialTheme.typography.labelSmall, color = Color(0xFFC93D39), fontWeight = FontWeight.Bold)
                     }
                 }
             }
 
             Spacer(Modifier.height(6.dp))
             if (hasPhone) {
-                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(Formatters.displayPhone(saved!!.phoneNumber), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-                    val sentAt = saved.lastSentTimestamp
-                    if (sentAt != null && sentAt > 0L && sentToday) {
-                        Text(Formatters.timeAgo(sentAt), style = MaterialTheme.typography.labelSmall, color = Color(0xFF1F7A4A))
-                    }
-                }
+                Text("Mobile: ${Formatters.displayPhone(saved!!.phoneNumber)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
                 Spacer(Modifier.height(6.dp))
                 Button(
                     onClick = onSend,
@@ -1383,11 +1421,10 @@ private fun DueCustomerCard(item: DueCustomer, onSend: () -> Unit, onHide: () ->
                 ) {
                     Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Send WhatsApp", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
+                    Text("Send WhatsApp Message", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton(onClick = onDetails, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp), modifier = Modifier.height(32.dp)) { Text("Details", style = MaterialTheme.typography.labelMedium) }
-                    TextButton(onClick = onHide, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp), modifier = Modifier.height(32.dp)) { Text("Hide/Paid", style = MaterialTheme.typography.labelMedium) }
                 }
             } else {
                 Surface(color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha=0.35f), shape = RoundedCornerShape(8.dp)) {
