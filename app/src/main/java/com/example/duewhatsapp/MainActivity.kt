@@ -329,10 +329,8 @@ fun DueAppScreen(
         return qOk && cityOk && asmOk
     }
 
-    val filteredAll = remember(state.reportRows, state.searchQuery, state.cityFilter, state.asmFilter, state.savedCustomers) {
-        val allowed = setOf("99230090", "99330011")
+    val filteredAll = remember(state.reportRows, state.searchQuery, state.cityFilter, state.asmFilter) {
         state.reportRows
-            .filter { it.customerNo.trim() in allowed }
             .filter { matchesFilters(it) }
             .sortedWith(compareBy<CustomerRow> { it.customerName.trim().lowercase() }.thenBy { it.customerNo.lowercase() })
     }
@@ -936,21 +934,21 @@ fun DueAppScreen(
                 }
             } else {
                 item {
-                    Card(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                    ) {
-                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("Saved numbers (quick access)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                            Text("Only selected customers are shown here for quick number add/edit.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
+                    SearchAndFilters(
+                        searchQuery = state.searchQuery,
+                        onSearchChange = vm::onSearchQueryChange,
+                        cityFilter = state.cityFilter,
+                        cities = cities,
+                        onCityChange = vm::onCityFilterChange,
+                        asmFilter = state.asmFilter,
+                        asms = asms,
+                        onAsmChange = vm::onAsmFilterChange,
+                    )
                 }
                 if (!state.reportRows.isNotEmpty()) {
-                    item { EmptyState("Upload Excel report first from Reminders tab.\nThen add customer mobile numbers here.") }
+                    item { EmptyState("Upload Excel report first from Reminders tab (or Share Excel to this app).\nThen add customer mobile numbers here.") }
                 } else if (filteredAll.isEmpty()) {
-                    item { EmptyState("Selected customers not found in this report.") }
+                    item { EmptyState("No customer found for this search/filter.") }
                 } else {
                     items(filteredAll, key = { "all_${it.customerNo}_${it.customerName}" }) { row ->
                         val saved = savedByNo[row.customerNo]
@@ -958,19 +956,11 @@ fun DueAppScreen(
                             row = row,
                             saved = saved,
                             onPickContact = {
-                        pendingPickRow = row
-                        runCatching { contactPicker.launch(Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI)) }
-                            .onFailure { Toast.makeText(context, "Could not open contacts.", Toast.LENGTH_SHORT).show() }
-                    },
-                            onManualPhone = { vm.openManualPhone(row) },
-                            onRemove = { pendingDelete = row },
-                            onCall = { saved?.phoneNumber?.let { dialNumber(context, it) } },
-                            onSend = {
-                                val phone = saved?.phoneNumber
-                                if (phone.isNullOrBlank()) Toast.makeText(context, "Add mobile number first.", Toast.LENGTH_SHORT).show()
-                                else pendingSend = DueCustomer(row = row, saved = saved)
+                                pendingPickRow = row
+                                runCatching { contactPicker.launch(Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI)) }
+                                    .onFailure { Toast.makeText(context, "Could not open contacts.", Toast.LENGTH_SHORT).show() }
                             },
-                            onCopyPhone = { saved?.phoneNumber?.let { clipboard.setText(AnnotatedString(Formatters.displayPhone(it))); Toast.makeText(context, "Number copied", Toast.LENGTH_SHORT).show() } }
+                            onManualPhone = { vm.openManualPhone(row) }
                         )
                     }
                 }
@@ -1448,59 +1438,39 @@ private fun AmountMini(label: String, value: Double, modifier: Modifier = Modifi
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AllCustomerCard(
     row: CustomerRow,
     saved: SavedCustomer?,
     onPickContact: () -> Unit,
     onManualPhone: () -> Unit,
-    onRemove: () -> Unit,
-    onCall: () -> Unit,
-    onSend: () -> Unit,
-    onCopyPhone: () -> Unit,
 ) {
     Card(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp).animateContentSize(),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha=0.25f))
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
     ) {
-        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.Top) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(row.customerName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Spacer(Modifier.height(4.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        CodeBadge(row.customerNo)
-                        if (saved != null) SmallPill("SAVED", Color(0xFF4CAF7A).copy(alpha=0.12f), Color(0xFF2E8B57), Icons.Default.CheckCircle)
-                    }
-                }
-            }
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(row.customerName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+            Text("Code: ${row.customerNo}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
             if (saved?.phoneNumber != null) {
-                Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha=0.35f), shape = RoundedCornerShape(10.dp)) {
-                    Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(Formatters.displayPhone(saved.phoneNumber), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
-                        IconButton(onClick = onCopyPhone, modifier = Modifier.size(34.dp)) { Icon(Icons.Default.ContentCopy, contentDescription = "Copy", modifier = Modifier.size(18.dp)) }
+                Text(Formatters.displayPhone(saved.phoneNumber), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(onClick = onPickContact, modifier = Modifier.weight(1f).height(44.dp), shape = RoundedCornerShape(12.dp)) {
+                        Text("Change Contact")
+                    }
+                    OutlinedButton(onClick = onManualPhone, modifier = Modifier.weight(1f).height(44.dp), shape = RoundedCornerShape(12.dp)) {
+                        Text("Edit Number")
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    OutlinedButton(onClick = onCall, modifier = Modifier.weight(1f).height(40.dp), shape = RoundedCornerShape(10.dp), contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Call") }
-                    OutlinedButton(onClick = onPickContact, modifier = Modifier.weight(1f).height(40.dp), shape = RoundedCornerShape(10.dp), contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Change Contact") }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    OutlinedButton(onClick = onManualPhone, modifier = Modifier.weight(1f).height(40.dp), shape = RoundedCornerShape(10.dp), contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Edit Number") }
-                    TextButton(onClick = onRemove, modifier = Modifier.weight(1f).height(40.dp)) { Text("Remove", color = MaterialTheme.colorScheme.error) }
-                }
             } else {
-                Button(onClick = onPickContact, modifier = Modifier.fillMaxWidth().height(44.dp), shape = RoundedCornerShape(12.dp)) {
-                    Icon(Icons.Default.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
+                Button(onClick = onPickContact, modifier = Modifier.fillMaxWidth().height(46.dp), shape = RoundedCornerShape(12.dp)) {
                     Text("Add Number (Pick Contact)")
                 }
-                OutlinedButton(onClick = onManualPhone, modifier = Modifier.fillMaxWidth().height(42.dp), shape = RoundedCornerShape(12.dp)) {
+                OutlinedButton(onClick = onManualPhone, modifier = Modifier.fillMaxWidth().height(44.dp), shape = RoundedCornerShape(12.dp)) {
                     Text("Type Number Manually")
                 }
             }
