@@ -295,6 +295,7 @@ fun DueAppScreen(
     var reminderFilter by rememberSaveable { mutableStateOf(appPrefs.reminderFilter) }
     var reminderSearch by rememberSaveable { mutableStateOf("") }
     var showSearchField by rememberSaveable { mutableStateOf(false) }
+    var addNumberFilter by rememberSaveable { mutableStateOf("missing") } // missing|saved|all
     var showAbout by remember { mutableStateOf(false) }
     var showThemeDialog by remember { mutableStateOf(false) }
     var pendingImportUri by remember { mutableStateOf<Uri?>(null) }
@@ -323,9 +324,10 @@ fun DueAppScreen(
         return qOk && cityOk && asmOk
     }
 
-    val filteredAll = remember(state.reportRows, state.searchQuery, state.cityFilter, state.asmFilter) {
+    val filteredAll = remember(state.reportRows, state.searchQuery) {
+        val q = state.searchQuery.trim().lowercase()
         state.reportRows
-            .filter { matchesFilters(it) }
+            .filter { q.isBlank() || it.customerName.lowercase().contains(q) || it.customerNo.lowercase().contains(q) }
             .sortedWith(compareBy<CustomerRow> { it.customerName.trim().lowercase() }.thenBy { it.customerNo.lowercase() })
     }
 
@@ -915,24 +917,62 @@ fun DueAppScreen(
                     }
                 }
             } else {
+                val savedCount = state.reportRows.count { !savedByNo[it.customerNo]?.phoneNumber.isNullOrBlank() }
+                val totalCount = state.reportRows.size
+                val missingCount = (totalCount - savedCount).coerceAtLeast(0)
                 item {
-                    SearchAndFilters(
-                        searchQuery = state.searchQuery,
-                        onSearchChange = vm::onSearchQueryChange,
-                        cityFilter = state.cityFilter,
-                        cities = cities,
-                        onCityChange = vm::onCityFilterChange,
-                        asmFilter = state.asmFilter,
-                        asms = asms,
-                        onAsmChange = vm::onAsmFilterChange,
-                    )
+                    Card(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha=0.20f))
+                    ) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("Add Numbers", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                    Text("Saved $savedCount of $totalCount customers", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(10.dp)) {
+                                    Text("${if (totalCount==0) 0 else (savedCount*100/totalCount)}%", modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                }
+                            }
+                            OutlinedTextField(
+                                value = state.searchQuery,
+                                onValueChange = vm::onSearchQueryChange,
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                placeholder = { Text("Search name or code") },
+                                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                                trailingIcon = { if (state.searchQuery.isNotBlank()) IconButton(onClick = { vm.onSearchQueryChange("") }) { Icon(Icons.Default.Clear, contentDescription = "Clear") } }
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf("missing" to "Missing ($missingCount)", "saved" to "Saved ($savedCount)", "all" to "All ($totalCount)").forEach { (key, label) ->
+                                    val selected = addNumberFilter == key
+                                    Surface(
+                                        onClick = { addNumberFilter = key },
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha=0.45f),
+                                        border = androidx.compose.foundation.BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.secondary.copy(alpha=0.35f) else MaterialTheme.colorScheme.outline.copy(alpha=0.15f))
+                                    ) {
+                                        Text(label, modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp), style = MaterialTheme.typography.labelMedium, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                val addList = filteredAll.filter { row ->
+                    val has = !savedByNo[row.customerNo]?.phoneNumber.isNullOrBlank()
+                    when (addNumberFilter) { "saved" -> has; "all" -> true; else -> !has }
                 }
                 if (!state.reportRows.isNotEmpty()) {
-                    item { EmptyState("Upload Excel report first from Reminders tab (or Share Excel to this app).\nThen add customer mobile numbers here.") }
-                } else if (filteredAll.isEmpty()) {
-                    item { EmptyState("No customer found for this search/filter.") }
+                    item { EmptyState("Upload Excel report first from Reminders tab.\nThen add customer mobile numbers here.") }
+                } else if (addList.isEmpty()) {
+                    item { EmptyState(if (addNumberFilter=="missing") "All customers in this view already have numbers." else "No customer found.") }
                 } else {
-                    items(filteredAll, key = { "all_${it.customerNo}_${it.customerName}" }) { row ->
+                    items(addList, key = { "all_${it.customerNo}_${it.customerName}" }) { row ->
                         val saved = savedByNo[row.customerNo]
                         AllCustomerCard(
                             row = row,
@@ -942,7 +982,10 @@ fun DueAppScreen(
                                 runCatching { contactPicker.launch(Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI)) }
                                     .onFailure { Toast.makeText(context, "Could not open contacts.", Toast.LENGTH_SHORT).show() }
                             },
-                            onManualPhone = { vm.openManualPhone(row) }
+                            onManualPhone = { vm.openManualPhone(row) },
+                            onRemove = { pendingDelete = row },
+                            onCopyPhone = { saved?.phoneNumber?.let { clipboard.setText(AnnotatedString(Formatters.displayPhone(it))); Toast.makeText(context, "Number copied", Toast.LENGTH_SHORT).show() } },
+                            onCall = { saved?.phoneNumber?.let { dialNumber(context, it) } }
                         )
                     }
                 }
@@ -1426,34 +1469,65 @@ private fun AllCustomerCard(
     saved: SavedCustomer?,
     onPickContact: () -> Unit,
     onManualPhone: () -> Unit,
+    onRemove: () -> Unit,
+    onCopyPhone: () -> Unit,
+    onCall: () -> Unit,
 ) {
+    var menuOpen by remember { mutableStateOf(false) }
+    val hasPhone = !saved?.phoneNumber.isNullOrBlank()
     Card(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.25f))
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.18f))
     ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(row.customerName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-            Text("Code: ${row.customerNo}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-
-            if (saved?.phoneNumber != null) {
-                Text(Formatters.displayPhone(saved.phoneNumber), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    OutlinedButton(onClick = onPickContact, modifier = Modifier.weight(1f).height(44.dp), shape = RoundedCornerShape(12.dp)) {
-                        Text("Change Contact")
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(row.customerName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(2.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(row.customerNo, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (hasPhone) {
+                        Text("•", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(Formatters.displayPhone(saved!!.phoneNumber), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    } else {
+                        Text("•", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("No number", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
                     }
-                    OutlinedButton(onClick = onManualPhone, modifier = Modifier.weight(1f).height(44.dp), shape = RoundedCornerShape(12.dp)) {
-                        Text("Edit Number")
+                }
+            }
+
+            if (hasPhone) {
+                OutlinedButton(
+                    onClick = onPickContact,
+                    modifier = Modifier.height(36.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
+                ) { Text("Change", style = MaterialTheme.typography.labelMedium) }
+                Box {
+                    IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.Default.Menu, contentDescription = "More")
+                    }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        DropdownMenuItem(text = { Text("Edit number") }, onClick = { menuOpen = false; onManualPhone() })
+                        DropdownMenuItem(text = { Text("Copy number") }, onClick = { menuOpen = false; onCopyPhone() })
+                        DropdownMenuItem(text = { Text("Call") }, onClick = { menuOpen = false; onCall() })
+                        DropdownMenuItem(text = { Text("Remove", color = MaterialTheme.colorScheme.error) }, onClick = { menuOpen = false; onRemove() })
                     }
                 }
             } else {
-                Button(onClick = onPickContact, modifier = Modifier.fillMaxWidth().height(46.dp), shape = RoundedCornerShape(12.dp)) {
-                    Text("Add Number (Pick Contact)")
-                }
-                OutlinedButton(onClick = onManualPhone, modifier = Modifier.fillMaxWidth().height(44.dp), shape = RoundedCornerShape(12.dp)) {
-                    Text("Type Number Manually")
+                Button(
+                    onClick = onPickContact,
+                    modifier = Modifier.height(36.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp)
+                ) { Text("Add", style = MaterialTheme.typography.labelMedium) }
+                IconButton(onClick = onManualPhone, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Default.Edit, contentDescription = "Type number", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
