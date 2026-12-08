@@ -119,6 +119,12 @@ import com.example.duewhatsapp.data.model.CustomerRow
 import com.example.duewhatsapp.ui.theme.DueTheme
 import com.example.duewhatsapp.util.Formatters
 import com.example.duewhatsapp.util.MessageBuilder
+import com.example.duewhatsapp.util.UpdateChecker
+import com.example.duewhatsapp.util.AppUpdateInfo
+import com.example.duewhatsapp.BuildConfig
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.material.icons.filled.SystemUpdate
 import kotlinx.coroutines.launch
 import java.net.URLEncoder
 
@@ -208,6 +214,40 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
     LaunchedEffect(state.error) { state.error?.let { snackbar.showSnackbar(it); vm.clearError() } }
     LaunchedEffect(state.message) { state.message?.let { snackbar.showSnackbar(it); vm.clearMessage() } }
 
+    var updateInfo by remember { mutableStateOf<AppUpdateInfo?>(null) }
+    var updateChecked by rememberSaveable { mutableStateOf(false) }
+    var checkingUpdate by remember { mutableStateOf(false) }
+    var downloadingUpdate by remember { mutableStateOf(false) }
+    var downloadProgress by remember { mutableIntStateOf(0) }
+    var showUpdateDialog by remember { mutableStateOf(false) }
+    var downloadedApkPath by remember { mutableStateOf<String?>(null) }
+
+    val listScope = rememberCoroutineScope()
+    fun checkUpdates(manual: Boolean) {
+        if (checkingUpdate || downloadingUpdate) return
+        listScope.launch {
+            checkingUpdate = true
+            try {
+                val info = UpdateChecker.checkForUpdate()
+                if (info != null) {
+                    updateInfo = info
+                    showUpdateDialog = true
+                } else if (manual) {
+                    Toast.makeText(context, "App is up to date (v${BuildConfig.VERSION_NAME})", Toast.LENGTH_SHORT).show()
+                }
+            } catch (_: Exception) {
+                if (manual) Toast.makeText(context, "Could not check for updates.", Toast.LENGTH_SHORT).show()
+            } finally {
+                checkingUpdate = false
+                updateChecked = true
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        if (!updateChecked) checkUpdates(manual = false)
+    }
+
     val savedByNo = remember(state.savedCustomers) { state.savedCustomers.associateBy { it.customerNo } }
     val savedReportRows = remember(state.reportRows, state.savedCustomers) {
         val savedNos = state.savedCustomers.associateBy { it.customerNo }
@@ -216,7 +256,6 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
     var reminderFilter by rememberSaveable { mutableStateOf("total") }
     var reminderSearch by rememberSaveable { mutableStateOf("") }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-    val listScope = rememberCoroutineScope()
 
 
 
@@ -323,6 +362,53 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
         )
     }
 
+    if (showUpdateDialog && updateInfo != null) {
+        val info = updateInfo!!
+        AlertDialog(
+            onDismissRequest = { if (!downloadingUpdate) showUpdateDialog = false },
+            icon = { Icon(Icons.Default.SystemUpdate, contentDescription = null) },
+            title = { Text("Update available", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Current: v${BuildConfig.VERSION_NAME}")
+                    Text("Latest: v${info.latestVersion}", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
+                    if (downloadingUpdate) {
+                        LinearProgressIndicator(progress = { downloadProgress / 100f }, modifier = Modifier.fillMaxWidth())
+                        Text("Downloading... $downloadProgress%")
+                    } else {
+                        Text("Download and install the latest signed release from GitHub.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(enabled = !downloadingUpdate, onClick = {
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O && !UpdateChecker.canInstallPackages(context)) {
+                        Toast.makeText(context, "Allow app installs for Due Reminders, then try again.", Toast.LENGTH_LONG).show()
+                        UpdateChecker.openUnknownAppSourcesSettings(context)
+                        return@Button
+                    }
+                    downloadingUpdate = true
+                    downloadProgress = 0
+                    listScope.launch {
+                        try {
+                            val file = UpdateChecker.downloadApk(context, info) { p -> downloadProgress = p }
+                            downloadedApkPath = file.absolutePath
+                            UpdateChecker.installApk(context, file)
+                            showUpdateDialog = false
+                        } catch (e: Exception) {
+                            Toast.makeText(context, "Update failed: ${e.message ?: "unknown error"}", Toast.LENGTH_LONG).show()
+                        } finally {
+                            downloadingUpdate = false
+                        }
+                    }
+                }) { Text(if (downloadingUpdate) "Downloading..." else "Update now") }
+            },
+            dismissButton = {
+                if (!downloadingUpdate) TextButton(onClick = { showUpdateDialog = false }) { Text("Later") }
+            }
+        )
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -348,6 +434,10 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
                     )
                 ),
                 actions = {
+                    IconButton(onClick = { checkUpdates(manual = true) }, enabled = !checkingUpdate && !downloadingUpdate) {
+                        if (checkingUpdate) CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = Color.White)
+                        else Icon(Icons.Default.SystemUpdate, contentDescription = "Check update")
+                    }
                     IconButton(onClick = { exportBackupLauncher.launch("due_whatsapp_backup.json") }) { Icon(Icons.Default.FileDownload, contentDescription = "Backup") }
                     IconButton(onClick = { importBackupLauncher.launch(arrayOf("application/json", "text/*", "*/*")) }) { Icon(Icons.Default.Restore, contentDescription = "Restore backup") }
                 }
