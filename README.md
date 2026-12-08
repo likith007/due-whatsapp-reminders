@@ -1,40 +1,79 @@
-# Due WhatsApp Reminders (Android / Kotlin / Compose)
+# Due Reminders (Android / Kotlin / Compose)
 
-Android app for sending daily WhatsApp overdue payment reminders from an uploaded `.xlsx` report.
+Simple Android app to upload daily customer outstanding Excel (`.xlsx`) reports and send WhatsApp payment reminders.
 
-## What it does
-- **One-time setup**: upload an Excel report, browse/search customers, select dedicated customers you handle, and link each one to a mobile number from phone Contacts (ACTION_PICK, no READ_CONTACTS permission). Mapping is saved permanently in Room DB (keyed by `Customer No.`).
-- **Daily routine**: upload a fresh Excel report. The app parses it, deletes the temp copy immediately (and cleans old temp files), calculates **31–90 day** overdue total, shows only your saved dedicated customers with due > ₹0, lets you select them, and opens WhatsApp with a prefilled reminder.
-- **Backup/Restore**: export/import saved customer mappings as JSON.
+## Features
+- Upload `.xlsx` report (or Share/Open Excel into the app).
+- Remembers last uploaded report locally (until next upload/share).
+- Two tabs: **Reminders** and **Add Numbers**.
+- Save customer mobile numbers once (Room DB, keyed by **Customer No.**).
+- Contact picker uses Android `ACTION_PICK` (no `READ_CONTACTS` permission). Manual number entry also supported.
+- Reminders filter: **Total Outstanding (All days)** / **Overdue (31+ days)** / **Above 90 days (Urgent)** / **0-30 days (Not due yet)**.
+- Search customers by name/code in Reminders and Add Numbers.
+- WhatsApp message preview before opening WhatsApp.
+- Sent badge/status stays for 24 hours after sending.
+- Backup/Restore saved number mappings (JSON).
+- In-app update check (GitHub latest release).
+- Data stays on device (no server upload).
 
-## Excel parsing rules
-- Sheet 0, Row 0 = headers.
-- Uses columns: `ASM Name` (1), `Customer No.` (2), `Customer Name.` (3), `City` (4), `31 - 45 Days` (7), `46 - 60 Days` (8), `61 - 90 Days` (9), `Virtual Account No` (17), `Bank IFSC Code` (18), `Beneficiary Name` (19), `Bank Name` (20).
-- `total31To90 = (31-45) + (46-60) + (61-90)` (excludes 0-15, 16-30, Above 90).
-- Skips blank rows and `Total` summary rows. Keeps rows where `total31To90 > 0`.
-- Customer identity is based on `Customer No.` (handles numeric `.0` formatting). Names may duplicate; code does not.
+## Excel Template (Common Format)
+Use the included template: **[`DueReminders_Excel_Template.xlsx`](./DueReminders_Excel_Template.xlsx)**
 
-## WhatsApp message
-Sends the total 31–90 day due only (Indian number format, no decimals), plus payment details (Virtual A/C, IFSC, Beneficiary, Bank).
+### How to use
+1. Download/open `DueReminders_Excel_Template.xlsx`.
+2. Fill customer rows (one row per customer).
+3. Keep the same column positions (app reads fixed columns from the first sheet).
+4. Save as `.xlsx` and upload/share to the app.
 
-## Tech
-- Kotlin + Jetpack Compose (Material 3)
-- Room (local DB)
-- Apache POI (`poi-ooxml`) for `.xlsx` parsing
-- Gson for backup/restore JSON
+### Required columns (fixed positions)
+| Column | Header | Required | Notes |
+|---|---|---|---|
+| A | Sr No | No | Ignored |
+| B | ASM Name | Recommended | Shown in app |
+| C | Customer No. | **Yes** | Unique customer code (used for saved number mapping) |
+| D | Customer Name. | **Yes** | Customer name |
+| E | City | Recommended | Shown/filter use |
+| F | 0 - 15 Days | Amount | 0 if none |
+| G | 16 - 30 Days | Amount | 0 if none |
+| H | 31 - 45 Days | Amount | 0 if none |
+| I | 46 - 60 Days | Amount | 0 if none |
+| J | 61 - 90 Days | Amount | 0 if none |
+| K | Above 90 Days | Amount | 0 if none |
+| L | Total (Optional) | No | App calculates total |
+| M-Q | (Unused) | No | Keep empty |
+| R | Virtual Account No | Recommended | Used in WhatsApp message |
+| S | Bank IFSC Code | Recommended | Used in WhatsApp message |
+| T | Beneficiary Name | Recommended | Used in WhatsApp message |
+| U | Bank Name | Recommended | Used in WhatsApp message |
 
-## Build
+### Important rules
+- First sheet is read (`Sheet 0`), header row is row 1.
+- `Customer No.` must be present and should be unique per customer.
+- If same `Customer No.` appears multiple times, app merges amounts.
+- Rows with blank customer/name or total outstanding = 0 are skipped.
+- `Total Outstanding = 0-15 + 16-30 + 31-45 + 46-60 + 61-90 + Above 90`.
+
+## WhatsApp reminder
+- App opens WhatsApp with a prefilled message (you press Send).
+- Uses total/outstanding/overdue amounts based on customer dues.
+- Payment details (A/C, IFSC, Beneficiary, Bank) are included when available.
+
+## Privacy / Trust
+- No server, no login, no data upload.
+- Excel is copied to temp cache, parsed, then deleted.
+- Contact number is picked via Android picker (no contacts permission).
+- Signed release APKs are published on GitHub Releases.
+
+## Build (debug)
 Requires Android SDK + JDK 17.
 
 ```bash
-# from project root
 gradle :app:assembleDebug
 ```
 
-APK output: `app/build/outputs/apk/debug/app-debug.apk`
+## Release build (signed)
+Configure local `keystore.properties` + keystore file (not committed), then:
 
-## Notes
-- Contact picker uses `Intent.ACTION_PICK` on `ContactsContract.CommonDataKinds.Phone.CONTENT_URI` (no broad contacts permission).
-- Before saving a picked number, the app shows a confirmation dialog with name, customer code, city, and number.
-- WhatsApp deep-link is opened via `https://wa.me/<91XXXXXXXXXX>?text=...` (prefers WhatsApp package when installed).
-- Uploaded Excel is copied to cache, parsed, then deleted in a `finally` block; old temp report files are also cleaned.
+```bash
+gradle :app:assembleRelease
+```
