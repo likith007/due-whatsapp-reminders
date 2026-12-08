@@ -31,6 +31,7 @@ data class UiState(
     val error: String? = null,
     val message: String? = null,
     val lastReportName: String? = null,
+    val lastReportSavedAt: Long? = null,
     val searchQuery: String = "",
     val cityFilter: String = "All Cities",
     val asmFilter: String = "All ASMs",
@@ -56,6 +57,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val error = MutableStateFlow<String?>(null)
     private val message = MutableStateFlow<String?>(null)
     private val lastReportName = MutableStateFlow<String?>(null)
+    private val lastReportSavedAt = MutableStateFlow<Long?>(null)
     private val searchQuery = MutableStateFlow("")
     private val cityFilter = MutableStateFlow(prefs.getString("city_filter", "All Cities") ?: "All Cities")
     private val asmFilter = MutableStateFlow(prefs.getString("asm_filter", "All ASMs") ?: "All ASMs")
@@ -70,6 +72,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val error: String?,
         val message: String?,
         val lastReportName: String?,
+        val lastReportSavedAt: Long?,
     )
     private data class Filters(
         val searchQuery: String,
@@ -81,7 +84,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     )
 
     private val coreFlow = combine(
-        reportRows, repo.observeSaved(), loading, error, message, lastReportName
+        reportRows, repo.observeSaved(), loading, error, message, lastReportName, lastReportSavedAt
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         Core(
@@ -91,6 +94,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             error = values[3] as String?,
             message = values[4] as String?,
             lastReportName = values[5] as String?,
+            lastReportSavedAt = values[6] as Long?,
         )
     }
 
@@ -116,6 +120,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             error = c.error,
             message = c.message,
             lastReportName = c.lastReportName,
+            lastReportSavedAt = c.lastReportSavedAt,
             searchQuery = f.searchQuery,
             cityFilter = f.cityFilter,
             asmFilter = f.asmFilter,
@@ -162,7 +167,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val rows = repo.parseExcel(uri)
                 reportRows.value = rows
                 lastReportName.value = displayName ?: "Report.xlsx"
-                runCatching { repo.saveLastReport(lastReportName.value, rows) }
+                val savedAt = runCatching { repo.saveLastReport(lastReportName.value, rows) }.getOrNull()
+                lastReportSavedAt.value = savedAt ?: System.currentTimeMillis()
                 message.value = "Report loaded. ${rows.size} customers found."
             } catch (e: Exception) {
                 error.value = "Could not read Excel: ${e.message ?: "unknown error"}"

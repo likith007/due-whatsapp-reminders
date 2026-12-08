@@ -32,7 +32,7 @@ class CustomerRepository(context: Context) {
         ExcelParser.parseFromUri(appContext, uri)
     }
 
-    suspend fun saveLastReport(fileName: String?, rows: List<CustomerRow>) = withContext(Dispatchers.IO) {
+    suspend fun saveLastReport(fileName: String?, rows: List<CustomerRow>): Long = withContext(Dispatchers.IO) {
         reportCache.save(fileName, rows)
     }
 

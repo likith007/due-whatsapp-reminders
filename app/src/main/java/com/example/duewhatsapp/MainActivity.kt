@@ -125,6 +125,9 @@ import com.example.duewhatsapp.BuildConfig
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Description
 import kotlinx.coroutines.launch
 import java.net.URLEncoder
 
@@ -409,6 +412,46 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
         )
     }
 
+    var menuExpanded by remember { mutableStateOf(false) }
+    var showInstructions by remember { mutableStateOf(false) }
+    val downloadTemplateLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { out ->
+                    context.assets.open("DueReminders_Excel_Template.xlsx").use { input -> input.copyTo(out) }
+                } ?: error("Could not open output")
+            }.onSuccess {
+                Toast.makeText(context, "Template downloaded.", Toast.LENGTH_SHORT).show()
+            }.onFailure {
+                Toast.makeText(context, "Template download failed.", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    if (showInstructions) {
+        AlertDialog(
+            onDismissRequest = { showInstructions = false },
+            icon = { Icon(Icons.Default.Info, contentDescription = null) },
+            title = { Text("How to use", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("1. Download the Excel template and fill your customer dues.")
+                    Text("2. Upload the .xlsx file in Reminders tab (or Share/Open Excel to this app).")
+                    Text("3. Go to Add Numbers tab and save customer mobile numbers once.")
+                    Text("4. In Reminders tab, select list and send WhatsApp reminder.")
+                    Text("5. Use Backup/Import in menu to save or restore number mappings.")
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showInstructions = false
+                    downloadTemplateLauncher.launch("DueReminders_Excel_Template.xlsx")
+                }) { Text("Download Template") }
+            },
+            dismissButton = { TextButton(onClick = { showInstructions = false }) { Text("Close") } }
+        )
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -416,7 +459,7 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
                     Column {
                         Text("Payment Reminder", fontWeight = FontWeight.Bold)
                         Text(
-                            if (state.lastReportName.isNullOrBlank()) "No Excel uploaded" else state.lastReportName!!,
+                            Formatters.reportUploadedLabel(state.lastReportSavedAt),
                             style = MaterialTheme.typography.bodySmall,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -434,12 +477,18 @@ fun DueAppScreen(state: UiState, vm: MainViewModel) {
                     )
                 ),
                 actions = {
-                    IconButton(onClick = { checkUpdates(manual = true) }, enabled = !checkingUpdate && !downloadingUpdate) {
-                        if (checkingUpdate) CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = Color.White)
-                        else Icon(Icons.Default.SystemUpdate, contentDescription = "Check update")
+                    Box {
+                        IconButton(onClick = { menuExpanded = true }) {
+                            Icon(Icons.Default.Menu, contentDescription = "Menu")
+                        }
+                        DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                            DropdownMenuItem(text = { Text("Auto Update") }, leadingIcon = { Icon(Icons.Default.SystemUpdate, null) }, onClick = { menuExpanded = false; checkUpdates(manual = true) })
+                            DropdownMenuItem(text = { Text("Backup Numbers") }, leadingIcon = { Icon(Icons.Default.FileDownload, null) }, onClick = { menuExpanded = false; exportBackupLauncher.launch("due_whatsapp_backup.json") })
+                            DropdownMenuItem(text = { Text("Import Backup") }, leadingIcon = { Icon(Icons.Default.Restore, null) }, onClick = { menuExpanded = false; importBackupLauncher.launch(arrayOf("application/json", "text/*", "*/*")) })
+                            DropdownMenuItem(text = { Text("Download Excel Template") }, leadingIcon = { Icon(Icons.Default.Description, null) }, onClick = { menuExpanded = false; downloadTemplateLauncher.launch("DueReminders_Excel_Template.xlsx") })
+                            DropdownMenuItem(text = { Text("Instructions") }, leadingIcon = { Icon(Icons.Default.Info, null) }, onClick = { menuExpanded = false; showInstructions = true })
+                        }
                     }
-                    IconButton(onClick = { exportBackupLauncher.launch("due_whatsapp_backup.json") }) { Icon(Icons.Default.FileDownload, contentDescription = "Backup") }
-                    IconButton(onClick = { importBackupLauncher.launch(arrayOf("application/json", "text/*", "*/*")) }) { Icon(Icons.Default.Restore, contentDescription = "Restore backup") }
                 }
             )
         },
@@ -1061,23 +1110,19 @@ private fun DueCustomerCard(
             }
 
             Spacer(Modifier.height(8.dp))
-            Surface(color = Color.White.copy(alpha = 0.55f), shape = RoundedCornerShape(12.dp)) {
-                Column(modifier = Modifier.padding(10.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(primaryLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
-                            Text(Formatters.inr(primaryAmount), style = MaterialTheme.typography.titleLarge, color = primaryColor, fontWeight = FontWeight.ExtraBold)
-                        }
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Surface(color = Color.White.copy(alpha = 0.55f), shape = RoundedCornerShape(10.dp)) {
+                Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                    Text(primaryLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
+                    Text(Formatters.inr(primaryAmount), style = MaterialTheme.typography.titleMedium, color = primaryColor, fontWeight = FontWeight.ExtraBold)
+                    Spacer(Modifier.height(4.dp))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         AmountMini("0–30", row.notDue0To30, Modifier.weight(1f), Color(0xFF2E8B57))
                         AmountMini("31–90+", row.overdue31Plus, Modifier.weight(1f), Color(0xFFD9534F))
                         AmountMini("Total", row.totalOutstanding, Modifier.weight(1f), Color(0xFF2F6FDB))
                     }
                     if (row.dueAbove90 > 0) {
-                        Spacer(Modifier.height(4.dp))
-                        Text("Above 90: ${Formatters.inr(row.dueAbove90)}", style = MaterialTheme.typography.bodySmall, color = Color(0xFFD9534F), fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(2.dp))
+                        Text("Above 90: ${Formatters.inr(row.dueAbove90)}", style = MaterialTheme.typography.labelSmall, color = Color(0xFFD9534F), fontWeight = FontWeight.Bold)
                     }
                 }
             }

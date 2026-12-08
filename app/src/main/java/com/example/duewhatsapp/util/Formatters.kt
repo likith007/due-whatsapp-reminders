@@ -86,4 +86,21 @@ object Formatters {
     fun isSentToday(lastSentTimestamp: Long?, now: Long = System.currentTimeMillis()): Boolean {
         return isSentWithin24Hours(lastSentTimestamp, now)
     }
+
+    fun reportUploadedLabel(savedAt: Long?, now: Long = System.currentTimeMillis()): String {
+        if (savedAt == null) return "No file uploaded"
+        val diff = now - savedAt
+        if (diff in 0..10 * 60_000L) return "Now"
+
+        val calNow = java.util.Calendar.getInstance(inLocale).apply { timeInMillis = now }
+        val calThen = java.util.Calendar.getInstance(inLocale).apply { timeInMillis = savedAt }
+        val sameYear = calNow.get(java.util.Calendar.YEAR) == calThen.get(java.util.Calendar.YEAR)
+        val dayNow = calNow.get(java.util.Calendar.DAY_OF_YEAR)
+        val dayThen = calThen.get(java.util.Calendar.DAY_OF_YEAR)
+        return when {
+            sameYear && dayNow == dayThen -> "Today"
+            sameYear && dayNow - dayThen == 1 -> "Yesterday"
+            else -> java.text.SimpleDateFormat("dd MMM yyyy", inLocale).format(java.util.Date(savedAt))
+        }
+    }
 }
