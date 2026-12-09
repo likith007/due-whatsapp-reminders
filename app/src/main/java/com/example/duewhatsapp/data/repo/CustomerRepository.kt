@@ -2,71 +2,194 @@ package com.example.duewhatsapp.data.repo
 
 import android.content.Context
 import android.net.Uri
-import com.example.duewhatsapp.data.db.AppDatabase
-import com.example.duewhatsapp.data.db.SavedCustomer
+import androidx.room.withTransaction
+import com.example.duewhatsapp.data.db.*
 import com.example.duewhatsapp.data.model.CustomerRow
+import com.example.duewhatsapp.util.ExcelImportPreview
 import com.example.duewhatsapp.util.ExcelParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 
 class CustomerRepository(context: Context) {
-    private val dao = AppDatabase.get(context).savedCustomerDao()
+    private val db = AppDatabase.get(context)
+    private val dao = db.savedCustomerDao()
+    private val reportDao = db.reportDao()
+    private val paymentDao = db.paymentDao()
+    private val reminderDao = db.reminderDao()
+    private val importHistoryDao = db.importHistoryDao()
+    private val templateDao = db.messageTemplateDao()
     private val backupManager = BackupManager(context)
     private val reportCache = ReportCache(context)
     private val appContext = context.applicationContext
 
     fun observeSaved(): Flow<List<SavedCustomer>> = dao.observeAll()
+    fun observeLatestReportRows(): Flow<List<ReportRowEntity>> = reportDao.observeLatestRows()
+    fun observeSnapshots(): Flow<List<ReportSnapshotEntity>> = reportDao.observeSnapshots()
+    fun observePayments(): Flow<List<PaymentEntity>> = paymentDao.observeAll()
+    fun observeReminderEvents(): Flow<List<ReminderEventEntity>> = reminderDao.observeAll()
+    fun observeImportHistory(): Flow<List<ImportHistoryEntity>> = importHistoryDao.observeAll()
+    fun observeTemplates(): Flow<List<MessageTemplateEntity>> = templateDao.observeAll()
 
     suspend fun getSaved(): List<SavedCustomer> = dao.getAll()
-
     suspend fun upsertSaved(customer: SavedCustomer) = dao.upsert(customer)
-
     suspend fun deleteSaved(customerNo: String) = dao.deleteById(customerNo)
-
     suspend fun markSent(customerNo: String, timestamp: Long) = dao.markSent(customerNo, timestamp)
 
-    suspend fun updateNote(customerNo: String, note: String?) = dao.updateNote(customerNo, note)
-
-    suspend fun parseExcel(uri: Uri): List<CustomerRow> = withContext(Dispatchers.IO) {
-        ExcelParser.parseFromUri(appContext, uri)
+    suspend fun parseExcelPreview(uri: Uri): ExcelImportPreview = withContext(Dispatchers.IO) {
+        ExcelParser.parsePreviewFromUri(appContext, uri)
     }
 
-    suspend fun saveLastReport(fileName: String?, rows: List<CustomerRow>): Long = withContext(Dispatchers.IO) {
-        reportCache.save(fileName, rows)
+    suspend fun commitImportedReport(preview: ExcelImportPreview): Pair<Long, Long> = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        val totalOutstanding = preview.rows.sumOf { it.totalOutstandingPaise }
+        val totalOverdue = preview.rows.sumOf { it.overdue31PlusPaise }
+        val snapshot = ReportSnapshotEntity(
+            fileName = preview.fileName,
+            importedAt = now,
+            rowCount = preview.rows.size,
+            totalOutstandingPaise = totalOutstanding,
+            totalOverduePaise = totalOverdue,
+        )
+        val snapshotId = db.withTransaction {
+            val id = reportDao.insertSnapshot(snapshot)
+            reportDao.insertRows(preview.rows.map { it.toEntity(id) })
+            importHistoryDao.insert(
+                ImportHistoryEntity(
+                    fileName = preview.fileName,
+                    importedAt = now,
+                    sheetName = preview.sheetName,
+                    rowCount = preview.totalRowsRead,
+                    importedCount = preview.rows.size,
+                    duplicateCount = preview.duplicateCustomerNos,
+                    invalidCount = preview.issues.count { it.message.startsWith("Invalid amount") || it.message.startsWith("Missing customer number") },
+                    warningCount = preview.issues.size,
+                    totalOutstandingPaise = totalOutstanding,
+                    summary = buildString {
+                        append("Imported ${preview.rows.size} customers")
+                        if (preview.duplicateCustomerNos > 0) append(", merged ${preview.duplicateCustomerNos} duplicate code(s)")
+                        val invalid = preview.issues.count { it.message.startsWith("Invalid amount") || it.message.startsWith("Missing customer number") }
+                        if (invalid > 0) append(", skipped $invalid invalid row(s)")
+                    }
+                )
+            )
+            id
+        }
+        reportCache.save(preview.fileName, preview.rows, snapshotId)
+        snapshotId to now
     }
 
-    suspend fun loadLastReport(): CachedReport? = withContext(Dispatchers.IO) {
-        reportCache.load()
-    }
+    suspend fun loadLastReport(): CachedReport? = withContext(Dispatchers.IO) { reportCache.load() }
+    suspend fun clearLastReport() = withContext(Dispatchers.IO) { reportCache.clear() }
+    suspend fun latestRows(): List<CustomerRow> = withContext(Dispatchers.IO) { reportDao.latestRows().map { it.toModel() } }
+    suspend fun rowsForSnapshot(snapshotId: Long): List<CustomerRow> = withContext(Dispatchers.IO) { reportDao.rowsForSnapshot(snapshotId).map { it.toModel() } }
+    suspend fun snapshotById(id: Long): ReportSnapshotEntity? = withContext(Dispatchers.IO) { reportDao.snapshotById(id) }
+    suspend fun latestSnapshot(): ReportSnapshotEntity? = withContext(Dispatchers.IO) { reportDao.latestSnapshot() }
+    suspend fun listSnapshots(): List<ReportSnapshotEntity> = withContext(Dispatchers.IO) { reportDao.listSnapshots() }
 
-    suspend fun clearLastReport() = withContext(Dispatchers.IO) {
-        reportCache.clear()
+    suspend fun recordPayment(payment: PaymentEntity): Long = withContext(Dispatchers.IO) {
+        val dup = paymentDao.countPossibleDuplicate(payment.customerNo, payment.amountPaise, payment.paidAt)
+        require(dup == 0) { "Possible duplicate payment detected for same customer/amount/time." }
+        val latest = reportDao.latestSnapshot()
+        val row = latest?.let { reportDao.rowForCustomer(it.id, payment.customerNo) }
+        val outstanding = row?.totalOutstandingPaise ?: 0L
+        val allocated = minOf(payment.amountPaise, outstanding.coerceAtLeast(0L))
+        val unallocated = (payment.amountPaise - allocated).coerceAtLeast(0L)
+        paymentDao.insert(payment.copy(snapshotId = latest?.id, allocationPaise = allocated, unallocatedPaise = unallocated))
     }
+    suspend fun reversePayment(id: Long, reason: String?) = withContext(Dispatchers.IO) {
+        paymentDao.markReversed(id, System.currentTimeMillis(), reason?.takeIf { it.isNotBlank() })
+    }
+    suspend fun paymentsForCustomer(customerNo: String): List<PaymentEntity> = withContext(Dispatchers.IO) { paymentDao.listForCustomer(customerNo) }
+
+    suspend fun saveReminderEvent(event: ReminderEventEntity) = withContext(Dispatchers.IO) { reminderDao.upsert(event) }
+    suspend fun updateReminderStatus(id: String, status: String, note: String? = null) = withContext(Dispatchers.IO) {
+        reminderDao.updateStatus(id, status, System.currentTimeMillis(), note)
+    }
+    suspend fun latestLaunchedReminder(): ReminderEventEntity? = withContext(Dispatchers.IO) { reminderDao.latestLaunched() }
+    suspend fun getReminderById(id: String): ReminderEventEntity? = withContext(Dispatchers.IO) { reminderDao.getById(id) }
+
+    suspend fun getTemplate(key: String): MessageTemplateEntity? = withContext(Dispatchers.IO) { templateDao.get(key) }
+    suspend fun upsertTemplate(entity: MessageTemplateEntity) = withContext(Dispatchers.IO) { templateDao.upsert(entity) }
 
     suspend fun exportBackup(uri: Uri): Int = withContext(Dispatchers.IO) {
         val all = dao.getAll()
         backupManager.exportToUri(uri, all)
         all.size
     }
-
     suspend fun importBackup(uri: Uri): Int = withContext(Dispatchers.IO) {
         val imported = backupManager.importFromUri(uri)
         if (imported.isNotEmpty()) {
-            // Merge: imported records upsert; keep existing lastSentTimestamp if imported doesn't have it
             val existing = dao.getAll().associateBy { it.customerNo }
             val merged = imported.map { inc ->
                 val ex = existing[inc.customerNo]
-                if (ex != null) {
-                    inc.copy(
-                        lastSentTimestamp = inc.lastSentTimestamp ?: ex.lastSentTimestamp,
-                        followUpNote = inc.followUpNote ?: ex.followUpNote,
-                        // prefer imported phone/name/city/asm as they are the backup source
-                    )
-                } else inc
+                if (ex != null) inc.copy(lastSentTimestamp = inc.lastSentTimestamp ?: ex.lastSentTimestamp, followUpNote = inc.followUpNote ?: ex.followUpNote) else inc
             }
             dao.insertAll(merged)
         }
         imported.size
     }
+
+    suspend fun exportFullBackupJson(): String = withContext(Dispatchers.IO) {
+        val snaps = reportDao.listSnapshots().map { s -> ReportSnapshotWithRows(s, reportDao.rowsForSnapshot(s.id)) }
+        backupManager.exportFullJson(
+            FullBackup(
+                version = 2,
+                exportedAt = System.currentTimeMillis(),
+                savedCustomers = dao.getAll(),
+                snapshots = snaps,
+                payments = paymentDao.listAll(),
+                reminders = reminderDao.listAll(),
+                templates = templateDao.getAll(),
+            )
+        )
+    }
+    suspend fun validateBackup(text: String): Int = withContext(Dispatchers.IO) { backupManager.validateBackupText(text) }
 }
+
+fun CustomerRow.toEntity(snapshotId: Long) = ReportRowEntity(
+    snapshotId = snapshotId,
+    asmName = asmName,
+    customerNo = customerNo,
+    customerName = customerName,
+    city = city,
+    due0To15Paise = due0To15Paise,
+    due16To30Paise = due16To30Paise,
+    due31To45Paise = due31To45Paise,
+    due46To60Paise = due46To60Paise,
+    due61To90Paise = due61To90Paise,
+    dueAbove90Paise = dueAbove90Paise,
+    totalOutstandingPaise = totalOutstandingPaise,
+    virtualAccountNo = virtualAccountNo,
+    bankIfsc = bankIfsc,
+    beneficiaryName = beneficiaryName,
+    bankName = bankName,
+)
+
+fun ReportRowEntity.toModel() = CustomerRow(
+    asmName = asmName,
+    customerNo = customerNo,
+    customerName = customerName,
+    city = city,
+    due0To15Paise = due0To15Paise,
+    due16To30Paise = due16To30Paise,
+    due31To45Paise = due31To45Paise,
+    due46To60Paise = due46To60Paise,
+    due61To90Paise = due61To90Paise,
+    dueAbove90Paise = dueAbove90Paise,
+    virtualAccountNo = virtualAccountNo,
+    bankIfsc = bankIfsc,
+    beneficiaryName = beneficiaryName,
+    bankName = bankName,
+)
+
+data class ReportSnapshotWithRows(val snapshot: ReportSnapshotEntity, val rows: List<ReportRowEntity>)
+data class FullBackup(
+    val version: Int,
+    val exportedAt: Long,
+    val savedCustomers: List<SavedCustomer>,
+    val snapshots: List<ReportSnapshotWithRows> = emptyList(),
+    val payments: List<PaymentEntity> = emptyList(),
+    val reminders: List<ReminderEventEntity> = emptyList(),
+    val templates: List<MessageTemplateEntity> = emptyList(),
+)

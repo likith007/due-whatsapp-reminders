@@ -3,6 +3,7 @@ package com.example.duewhatsapp.util
 import android.content.Context
 import android.net.Uri
 import com.example.duewhatsapp.data.model.CustomerRow
+import com.example.duewhatsapp.data.money.Paise
 import org.apache.poi.ss.usermodel.Cell
 import org.apache.poi.ss.usermodel.CellType
 import org.apache.poi.ss.usermodel.DataFormatter
@@ -11,8 +12,18 @@ import org.apache.poi.ss.usermodel.WorkbookFactory
 import java.io.File
 import java.io.FileOutputStream
 
+data class ExcelImportIssue(val rowNumber: Int, val message: String, val blocking: Boolean = false)
+data class ExcelImportPreview(
+    val fileName: String?,
+    val sheetName: String,
+    val rows: List<CustomerRow>,
+    val issues: List<ExcelImportIssue>,
+    val totalRowsRead: Int,
+    val duplicateCustomerNos: Int,
+)
+
 object ExcelParser {
-    // Column indices (0-based) as per spec
+    // Default column indices (0-based) as per existing report template
     private const val COL_ASM = 1
     private const val COL_CUSTOMER_NO = 2
     private const val COL_CUSTOMER_NAME = 3
@@ -28,22 +39,18 @@ object ExcelParser {
     private const val COL_BENEFICIARY = 19
     private const val COL_BANK = 20
 
-    /**
-     * Copies the picked Uri to a single temp file in cacheDir, parses it, and ALWAYS deletes
-     * the temp file in finally. Also deletes any stale previous temp report files before reading.
-     */
-    fun parseFromUri(context: Context, uri: Uri): List<CustomerRow> {
+    fun parseFromUri(context: Context, uri: Uri): List<CustomerRow> = parsePreviewFromUri(context, uri).rows
+
+    fun parsePreviewFromUri(context: Context, uri: Uri): ExcelImportPreview {
         cleanupOldTempFiles(context)
         val tempFile = File(context.cacheDir, "report_import_${System.currentTimeMillis()}.xlsx")
         return try {
             context.contentResolver.openInputStream(uri)?.use { input ->
                 FileOutputStream(tempFile).use { out -> input.copyTo(out) }
             } ?: error("Unable to open the selected file.")
-
-            parseFile(tempFile)
+            parseFile(tempFile, uri.lastPathSegment)
         } finally {
             runCatching { if (tempFile.exists()) tempFile.delete() }
-            // Extra safety: remove any leftovers
             cleanupOldTempFiles(context)
         }
     }
@@ -56,67 +63,61 @@ object ExcelParser {
         }
     }
 
-    private fun parseFile(file: File): List<CustomerRow> {
+    private fun parseFile(file: File, fallbackName: String?): ExcelImportPreview {
         val formatter = DataFormatter()
         file.inputStream().use { input ->
             WorkbookFactory.create(input).use { workbook ->
                 val sheet = workbook.getSheetAt(0)
                 val result = mutableListOf<CustomerRow>()
+                val issues = mutableListOf<ExcelImportIssue>()
                 val lastRow = sheet.lastRowNum
-                // Row 0 is header; start at 1
+                var readRows = 0
                 for (i in 1..lastRow) {
                     val row = sheet.getRow(i) ?: continue
                     val name = cellString(row.getCell(COL_CUSTOMER_NAME), formatter).trim()
-                    // Skip blank rows and bottom Total/summary rows
                     if (name.isBlank()) continue
                     if (name.equals("total", ignoreCase = true) || name.equals("grand total", ignoreCase = true)) continue
-
-                    val customerNo = Formatters.normalizeCustomerNo(
-                        cellString(row.getCell(COL_CUSTOMER_NO), formatter)
-                    )
-                    if (customerNo.isBlank()) continue
-
-                    val asm = cellString(row.getCell(COL_ASM), formatter).trim()
-                    val city = cellString(row.getCell(COL_CITY), formatter).trim()
-                    val d0 = cellNumber(row.getCell(COL_0_15))
-                    val d16 = cellNumber(row.getCell(COL_16_30))
-                    val d31 = cellNumber(row.getCell(COL_31_45))
-                    val d46 = cellNumber(row.getCell(COL_46_60))
-                    val d61 = cellNumber(row.getCell(COL_61_90))
-                    val d90p = cellNumber(row.getCell(COL_ABOVE_90))
-                    val totalOutstanding = d0 + d16 + d31 + d46 + d61 + d90p
-                    if (totalOutstanding <= 0.0) continue
-
-                    result.add(
-                        CustomerRow(
-                            asmName = asm,
+                    readRows++
+                    val customerNo = Formatters.normalizeCustomerNo(cellString(row.getCell(COL_CUSTOMER_NO), formatter))
+                    if (customerNo.isBlank()) {
+                        issues += ExcelImportIssue(i + 1, "Missing customer number for '$name'", blocking = false)
+                        continue
+                    }
+                    try {
+                        val rowObj = CustomerRow(
+                            asmName = cellString(row.getCell(COL_ASM), formatter).trim(),
                             customerNo = customerNo,
                             customerName = name,
-                            city = city,
-                            due0To15 = d0,
-                            due16To30 = d16,
-                            due31To45 = d31,
-                            due46To60 = d46,
-                            due61To90 = d61,
-                            dueAbove90 = d90p,
+                            city = cellString(row.getCell(COL_CITY), formatter).trim(),
+                            due0To15Paise = cellMoney(row.getCell(COL_0_15)).value,
+                            due16To30Paise = cellMoney(row.getCell(COL_16_30)).value,
+                            due31To45Paise = cellMoney(row.getCell(COL_31_45)).value,
+                            due46To60Paise = cellMoney(row.getCell(COL_46_60)).value,
+                            due61To90Paise = cellMoney(row.getCell(COL_61_90)).value,
+                            dueAbove90Paise = cellMoney(row.getCell(COL_ABOVE_90)).value,
                             virtualAccountNo = cellString(row.getCell(COL_VIRTUAL_ACC), formatter).trim(),
                             bankIfsc = cellString(row.getCell(COL_IFSC), formatter).trim(),
                             beneficiaryName = cellString(row.getCell(COL_BENEFICIARY), formatter).trim(),
                             bankName = cellString(row.getCell(COL_BANK), formatter).trim(),
                         )
-                    )
+                        if (rowObj.totalOutstandingPaise <= 0L) continue
+                        result.add(rowObj)
+                    } catch (e: Exception) {
+                        issues += ExcelImportIssue(i + 1, "Invalid amount for '$name': ${e.message}", blocking = false)
+                    }
                 }
-                // Deduplicate by customerNo within the same report, summing dues defensively
-                return result.groupBy { it.customerNo }.map { (_, rows) ->
+                val grouped = result.groupBy { it.customerNo }
+                val dupCount = grouped.values.count { it.size > 1 }
+                if (dupCount > 0) issues += ExcelImportIssue(0, "$dupCount duplicate customer code(s) merged by summing amounts.", blocking = false)
+                val merged = grouped.map { (_, rows) ->
                     if (rows.size == 1) rows.first() else rows.reduce { a, b ->
                         a.copy(
-                            due0To15 = a.due0To15 + b.due0To15,
-                            due16To30 = a.due16To30 + b.due16To30,
-                            due31To45 = a.due31To45 + b.due31To45,
-                            due46To60 = a.due46To60 + b.due46To60,
-                            due61To90 = a.due61To90 + b.due61To90,
-                            dueAbove90 = a.dueAbove90 + b.dueAbove90,
-                            // keep latest/non-blank identity fields
+                            due0To15Paise = Paise(a.due0To15Paise).plus(Paise(b.due0To15Paise)).value,
+                            due16To30Paise = Paise(a.due16To30Paise).plus(Paise(b.due16To30Paise)).value,
+                            due31To45Paise = Paise(a.due31To45Paise).plus(Paise(b.due31To45Paise)).value,
+                            due46To60Paise = Paise(a.due46To60Paise).plus(Paise(b.due46To60Paise)).value,
+                            due61To90Paise = Paise(a.due61To90Paise).plus(Paise(b.due61To90Paise)).value,
+                            dueAbove90Paise = Paise(a.dueAbove90Paise).plus(Paise(b.dueAbove90Paise)).value,
                             customerName = a.customerName.ifBlank { b.customerName },
                             city = a.city.ifBlank { b.city },
                             asmName = a.asmName.ifBlank { b.asmName },
@@ -127,6 +128,14 @@ object ExcelParser {
                         )
                     }
                 }.sortedWith(compareBy({ it.customerName.lowercase() }, { it.customerNo }))
+                return ExcelImportPreview(
+                    fileName = fallbackName,
+                    sheetName = sheet.sheetName,
+                    rows = merged,
+                    issues = issues,
+                    totalRowsRead = readRows,
+                    duplicateCustomerNos = dupCount,
+                )
             }
         }
     }
@@ -137,40 +146,29 @@ object ExcelParser {
             CellType.STRING -> cell.stringCellValue ?: ""
             CellType.NUMERIC -> formatter.formatCellValue(cell) ?: ""
             CellType.BOOLEAN -> cell.booleanCellValue.toString()
-            CellType.FORMULA -> {
-                try {
-                    when (cell.cachedFormulaResultType) {
-                        CellType.STRING -> cell.stringCellValue ?: ""
-                        CellType.NUMERIC -> formatter.formatCellValue(cell) ?: ""
-                        CellType.BOOLEAN -> cell.booleanCellValue.toString()
-                        else -> formatter.formatCellValue(cell) ?: ""
-                    }
-                } catch (_: Exception) {
-                    formatter.formatCellValue(cell) ?: ""
+            CellType.FORMULA -> try {
+                when (cell.cachedFormulaResultType) {
+                    CellType.STRING -> cell.stringCellValue ?: ""
+                    CellType.NUMERIC -> formatter.formatCellValue(cell) ?: ""
+                    CellType.BOOLEAN -> cell.booleanCellValue.toString()
+                    else -> formatter.formatCellValue(cell) ?: ""
                 }
-            }
+            } catch (_: Exception) { formatter.formatCellValue(cell) ?: "" }
             else -> formatter.formatCellValue(cell) ?: ""
         }
     }
 
-    private fun cellNumber(cell: Cell?): Double {
-        if (cell == null) return 0.0
+    private fun cellMoney(cell: Cell?): Paise {
+        if (cell == null) return Paise.ZERO
         return when (cell.cellType) {
-            CellType.NUMERIC -> cell.numericCellValue
+            CellType.NUMERIC -> Paise.fromRupeesDoubleLegacy(cell.numericCellValue)
             CellType.FORMULA -> try {
-                if (cell.cachedFormulaResultType == CellType.NUMERIC) cell.numericCellValue
-                else cellString(cell, DataFormatter()).toDoubleSafe()
-            } catch (_: Exception) {
-                cellString(cell, DataFormatter()).toDoubleSafe()
-            }
-            CellType.STRING -> cell.stringCellValue.toDoubleSafe()
-            else -> 0.0
+                if (cell.cachedFormulaResultType == CellType.NUMERIC) Paise.fromRupeesDoubleLegacy(cell.numericCellValue)
+                else Paise.fromRupeesString(cellString(cell, DataFormatter()))
+            } catch (_: Exception) { Paise.fromRupeesString(cellString(cell, DataFormatter())) }
+            CellType.STRING -> Paise.fromRupeesString(cell.stringCellValue)
+            CellType.BLANK -> Paise.ZERO
+            else -> Paise.ZERO
         }
-    }
-
-    private fun String?.toDoubleSafe(): Double {
-        if (this.isNullOrBlank()) return 0.0
-        val cleaned = this.trim().replace(",", "").replace("₹", "").replace("Rs.", "", ignoreCase = true)
-        return cleaned.toDoubleOrNull() ?: 0.0
     }
 }

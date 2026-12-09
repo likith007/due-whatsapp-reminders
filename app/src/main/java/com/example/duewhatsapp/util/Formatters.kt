@@ -1,6 +1,10 @@
 package com.example.duewhatsapp.util
 
+import com.example.duewhatsapp.data.money.MoneyFormat
+import com.example.duewhatsapp.data.money.Paise
 import java.text.NumberFormat
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToLong
 
@@ -11,33 +15,24 @@ object Formatters {
         minimumFractionDigits = 0
     }
 
-    /** Formats amount in Indian numbering format with ₹ and no decimals, e.g. ₹17,92,141 */
+    /** Legacy display for double rupees (kept for compatibility). */
     fun inr(amount: Double): String {
         if (amount == 0.0) return "₹0"
         return "₹${inrFormat.format(amount.roundToLong())}"
     }
+    fun inrPaise(paise: Long): String = MoneyFormat.inr(paise)
+    fun inrPaise(paise: Paise): String = MoneyFormat.inr(paise.value)
 
-    /** Normalize a customer code coming from Excel (may be numeric like 99230832.0). */
     fun normalizeCustomerNo(raw: String?): String {
         if (raw.isNullOrBlank()) return ""
         val t = raw.trim()
         return if (t.matches(Regex("""\d+\.0+"""))) {
             t.substringBefore('.')
         } else if (t.matches(Regex("""\d+(\.\d+)?E\+?\d+""", RegexOption.IGNORE_CASE))) {
-            try {
-                java.math.BigDecimal(t).toPlainString().substringBefore('.')
-            } catch (_: Exception) {
-                t
-            }
-        } else {
-            t
-        }
+            try { java.math.BigDecimal(t).toPlainString().substringBefore('.') } catch (_: Exception) { t }
+        } else t
     }
 
-    /**
-     * Clean a picked phone number and ensure 91 country code for 10-digit Indian numbers.
-     * Returns digits-only string like 919876543210, or null if unusable.
-     */
     fun normalizePhone(raw: String?): String? {
         if (raw.isNullOrBlank()) return null
         var digits = raw.filter { it.isDigit() }
@@ -56,9 +51,7 @@ object Formatters {
 
     fun displayPhone(phone91: String): String {
         val d = phone91.filter { it.isDigit() }
-        return if (d.length == 12 && d.startsWith("91")) {
-            "+91 ${d.substring(2, 7)} ${d.substring(7)}"
-        } else "+$d"
+        return if (d.length == 12 && d.startsWith("91")) "+91 ${d.substring(2, 7)} ${d.substring(7)}" else "+$d"
     }
 
     fun cooldownLabel(lastSentTimestamp: Long?, now: Long = System.currentTimeMillis()): String? {
@@ -82,16 +75,12 @@ object Formatters {
         val diff = now - lastSentTimestamp
         return diff in 0..86_400_000L
     }
-
-    fun isSentToday(lastSentTimestamp: Long?, now: Long = System.currentTimeMillis()): Boolean {
-        return isSentWithin24Hours(lastSentTimestamp, now)
-    }
+    fun isSentToday(lastSentTimestamp: Long?, now: Long = System.currentTimeMillis()): Boolean = isSentWithin24Hours(lastSentTimestamp, now)
 
     fun reportUploadedLabel(savedAt: Long?, now: Long = System.currentTimeMillis()): String {
         if (savedAt == null) return "No file uploaded"
         val diff = now - savedAt
         if (diff in 0..10 * 60_000L) return "Now"
-
         val calNow = java.util.Calendar.getInstance(inLocale).apply { timeInMillis = now }
         val calThen = java.util.Calendar.getInstance(inLocale).apply { timeInMillis = savedAt }
         val sameYear = calNow.get(java.util.Calendar.YEAR) == calThen.get(java.util.Calendar.YEAR)
@@ -100,7 +89,7 @@ object Formatters {
         return when {
             sameYear && dayNow == dayThen -> "Today"
             sameYear && dayNow - dayThen == 1 -> "Yesterday"
-            else -> java.text.SimpleDateFormat("dd MMM yyyy", inLocale).format(java.util.Date(savedAt))
+            else -> SimpleDateFormat("dd MMM yyyy", inLocale).format(Date(savedAt))
         }
     }
 
@@ -117,4 +106,7 @@ object Formatters {
             else -> "${days} days ago"
         }
     }
+
+    fun dateTime(ts: Long): String = SimpleDateFormat("dd MMM yyyy, hh:mm a", inLocale).format(Date(ts))
+    fun dateOnly(ts: Long): String = SimpleDateFormat("dd MMM yyyy", inLocale).format(Date(ts))
 }

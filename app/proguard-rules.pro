@@ -1,9 +1,16 @@
-# Keep POI classes referenced reflectively
+# Keep POI classes referenced reflectively (XLSX import)
 -keep class org.apache.poi.** { *; }
 -keep class org.apache.xmlbeans.** { *; }
 -keep class org.openxmlformats.** { *; }
 -keep class schemaorg_apache_xmlbeans.** { *; }
+-keep class org.apache.commons.** { *; }
 -dontwarn aavax.**
 -dontwarn java.awt.**
+-dontwarn java.beans.**
 -dontwarn javax.**
 -dontwarn org.apache.**
+-dontwarn org.openxmlformats.**
+-dontwarn org.etsi.**
+-dontwarn org.w3.**
+-dontwarn com.microsoft.schemas.**
+-dontwarn com.graphbuilder.**

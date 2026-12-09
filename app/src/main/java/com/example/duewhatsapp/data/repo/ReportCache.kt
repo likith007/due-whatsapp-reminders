@@ -10,16 +10,17 @@ data class CachedReport(
     val fileName: String?,
     val savedAt: Long = System.currentTimeMillis(),
     val rows: List<CustomerRow> = emptyList(),
+    val snapshotId: Long? = null,
 )
 
 class ReportCache(context: Context) {
     private val gson = Gson()
     private val file = File(context.filesDir, "last_report_cache.json")
 
-    fun save(fileName: String?, rows: List<CustomerRow>): Long {
+    fun save(fileName: String?, rows: List<CustomerRow>, snapshotId: Long? = null): Long {
         val savedAt = System.currentTimeMillis()
         runCatching {
-            val payload = CachedReport(fileName = fileName, savedAt = savedAt, rows = rows)
+            val payload = CachedReport(fileName = fileName, savedAt = savedAt, rows = rows, snapshotId = snapshotId)
             synchronized(this) {
                 val tmp = File(file.parentFile, file.name + ".tmp")
                 tmp.writeText(gson.toJson(payload))
@@ -40,7 +41,5 @@ class ReportCache(context: Context) {
         }.getOrNull()
     }
 
-    fun clear() {
-        runCatching { if (file.exists()) file.delete() }
-    }
+    fun clear() { runCatching { if (file.exists()) file.delete() } }
 }

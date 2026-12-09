@@ -4,9 +4,14 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.duewhatsapp.data.db.ImportHistoryEntity
+import com.example.duewhatsapp.data.db.PaymentEntity
+import com.example.duewhatsapp.data.db.ReminderEventEntity
+import com.example.duewhatsapp.data.db.ReportSnapshotEntity
 import com.example.duewhatsapp.data.db.SavedCustomer
 import com.example.duewhatsapp.data.model.CustomerRow
 import com.example.duewhatsapp.data.repo.CustomerRepository
+import com.example.duewhatsapp.util.ExcelImportPreview
 import com.example.duewhatsapp.util.Formatters
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -14,11 +19,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.util.UUID
 
-data class DueCustomer(
-    val row: CustomerRow,
-    val saved: SavedCustomer?,
-) {
+data class DueCustomer(val row: CustomerRow, val saved: SavedCustomer?) {
     val customerNo: String get() = row.customerNo
     val isSaved: Boolean get() = saved != null
     val phoneNumber: String? get() = saved?.phoneNumber
@@ -27,6 +30,10 @@ data class DueCustomer(
 data class UiState(
     val reportRows: List<CustomerRow> = emptyList(),
     val savedCustomers: List<SavedCustomer> = emptyList(),
+    val snapshots: List<ReportSnapshotEntity> = emptyList(),
+    val payments: List<PaymentEntity> = emptyList(),
+    val reminderEvents: List<ReminderEventEntity> = emptyList(),
+    val importHistory: List<ImportHistoryEntity> = emptyList(),
     val isLoading: Boolean = false,
     val error: String? = null,
     val message: String? = null,
@@ -35,9 +42,10 @@ data class UiState(
     val searchQuery: String = "",
     val cityFilter: String = "All Cities",
     val asmFilter: String = "All ASMs",
-    val selectedTab: Int = 0, // 0 = Reminders, 1 = Add Numbers
+    val selectedTab: Int = 0,
     val pendingContact: PendingContactLink? = null,
     val manualPhoneTarget: CustomerRow? = null,
+    val importPreview: ExcelImportPreview? = null,
 )
 
 data class PendingContactLink(
@@ -64,96 +72,75 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val selectedTab = MutableStateFlow(0)
     private val pendingContact = MutableStateFlow<PendingContactLink?>(null)
     private val manualPhoneTarget = MutableStateFlow<CustomerRow?>(null)
+    private val importPreview = MutableStateFlow<ExcelImportPreview?>(null)
 
     private data class Core(
-        val rows: List<CustomerRow>,
-        val saved: List<SavedCustomer>,
-        val isLoading: Boolean,
-        val error: String?,
-        val message: String?,
-        val lastReportName: String?,
-        val lastReportSavedAt: Long?,
+        val rows: List<CustomerRow>, val saved: List<SavedCustomer>, val snapshots: List<ReportSnapshotEntity>,
+        val payments: List<PaymentEntity>, val reminders: List<ReminderEventEntity>, val imports: List<ImportHistoryEntity>,
+        val isLoading: Boolean, val error: String?, val message: String?, val lastReportName: String?, val lastReportSavedAt: Long?,
     )
     private data class Filters(
-        val searchQuery: String,
-        val cityFilter: String,
-        val asmFilter: String,
-        val selectedTab: Int,
-        val pendingContact: PendingContactLink?,
-        val manualPhoneTarget: CustomerRow?,
+        val searchQuery: String, val cityFilter: String, val asmFilter: String, val selectedTab: Int,
+        val pendingContact: PendingContactLink?, val manualPhoneTarget: CustomerRow?, val importPreview: ExcelImportPreview?
     )
 
-    private val coreFlow = combine(
-        reportRows, repo.observeSaved(), loading, error, message, lastReportName, lastReportSavedAt
-    ) { values ->
+    private val coreA = combine(reportRows, repo.observeSaved(), repo.observeSnapshots(), repo.observePayments(), repo.observeReminderEvents(), repo.observeImportHistory()) { vals ->
+        @Suppress("UNCHECKED_CAST")
+        arrayOf(vals[0], vals[1], vals[2], vals[3], vals[4], vals[5])
+    }
+    private val coreB = combine(loading, error, message, lastReportName, lastReportSavedAt) { l,e,m,n,t -> arrayOf(l,e,m,n,t) }
+    private val coreFlow = combine(coreA, coreB) { a,b ->
         @Suppress("UNCHECKED_CAST")
         Core(
-            rows = values[0] as List<CustomerRow>,
-            saved = values[1] as List<SavedCustomer>,
-            isLoading = values[2] as Boolean,
-            error = values[3] as String?,
-            message = values[4] as String?,
-            lastReportName = values[5] as String?,
-            lastReportSavedAt = values[6] as Long?,
+            rows = a[0] as List<CustomerRow>,
+            saved = a[1] as List<SavedCustomer>,
+            snapshots = a[2] as List<ReportSnapshotEntity>,
+            payments = a[3] as List<PaymentEntity>,
+            reminders = a[4] as List<ReminderEventEntity>,
+            imports = a[5] as List<ImportHistoryEntity>,
+            isLoading = b[0] as Boolean,
+            error = b[1] as String?,
+            message = b[2] as String?,
+            lastReportName = b[3] as String?,
+            lastReportSavedAt = b[4] as Long?,
         )
     }
-
-    private val filtersFlow = combine(
-        searchQuery, cityFilter, asmFilter, selectedTab, pendingContact, manualPhoneTarget
-    ) { values ->
+    private val filtersFlow = combine(searchQuery, cityFilter, asmFilter, selectedTab, pendingContact, manualPhoneTarget, importPreview) { values ->
         @Suppress("UNCHECKED_CAST")
-        Filters(
-            searchQuery = values[0] as String,
-            cityFilter = values[1] as String,
-            asmFilter = values[2] as String,
-            selectedTab = values[3] as Int,
-            pendingContact = values[4] as PendingContactLink?,
-            manualPhoneTarget = values[5] as CustomerRow?,
-        )
+        Filters(values[0] as String, values[1] as String, values[2] as String, values[3] as Int, values[4] as PendingContactLink?, values[5] as CustomerRow?, values[6] as ExcelImportPreview?)
     }
 
     val uiState: StateFlow<UiState> = combine(coreFlow, filtersFlow) { c, f ->
-        UiState(
-            reportRows = c.rows,
-            savedCustomers = c.saved,
-            isLoading = c.isLoading,
-            error = c.error,
-            message = c.message,
-            lastReportName = c.lastReportName,
-            lastReportSavedAt = c.lastReportSavedAt,
-            searchQuery = f.searchQuery,
-            cityFilter = f.cityFilter,
-            asmFilter = f.asmFilter,
-            selectedTab = f.selectedTab,
-            pendingContact = f.pendingContact,
-            manualPhoneTarget = f.manualPhoneTarget,
-        )
+        UiState(c.rows, c.saved, c.snapshots, c.payments, c.reminders, c.imports, c.isLoading, c.error, c.message, c.lastReportName, c.lastReportSavedAt,
+            f.searchQuery, f.cityFilter, f.asmFilter, f.selectedTab, f.pendingContact, f.manualPhoneTarget, f.importPreview)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UiState())
 
-    init {
-        restoreLastReport()
-    }
+    init { restoreLastReport() }
 
     private fun restoreLastReport() {
         viewModelScope.launch {
+            runCatching { repo.latestRows() }.getOrNull()?.let { rows ->
+                if (rows.isNotEmpty()) {
+                    reportRows.value = rows
+                    val snap = runCatching { repo.latestSnapshot() }.getOrNull()
+                    lastReportName.value = snap?.fileName ?: "Last report"
+                    lastReportSavedAt.value = snap?.importedAt
+                    return@launch
+                }
+            }
             val cached = runCatching { repo.loadLastReport() }.getOrNull() ?: return@launch
             if (cached.rows.isNotEmpty()) {
                 reportRows.value = cached.rows
                 lastReportName.value = cached.fileName ?: "Last report"
+                lastReportSavedAt.value = cached.savedAt
                 message.value = "Loaded last report (${cached.rows.size} customers)."
             }
         }
     }
 
     fun onSearchQueryChange(v: String) { searchQuery.value = v }
-    fun onCityFilterChange(v: String) {
-        cityFilter.value = v
-        prefs.edit().putString("city_filter", v).apply()
-    }
-    fun onAsmFilterChange(v: String) {
-        asmFilter.value = v
-        prefs.edit().putString("asm_filter", v).apply()
-    }
+    fun onCityFilterChange(v: String) { cityFilter.value = v; prefs.edit().putString("city_filter", v).apply() }
+    fun onAsmFilterChange(v: String) { asmFilter.value = v; prefs.edit().putString("asm_filter", v).apply() }
     fun onTabChange(v: Int) { selectedTab.value = v }
     fun clearError() { error.value = null }
     fun clearMessage() { message.value = null }
@@ -161,56 +148,43 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun importExcel(uri: Uri, displayName: String?) {
         if (loading.value) return
         viewModelScope.launch {
-            loading.value = true
-            error.value = null
+            loading.value = true; error.value = null
             try {
-                val rows = repo.parseExcel(uri)
-                reportRows.value = rows
-                lastReportName.value = displayName ?: "Report.xlsx"
-                val savedAt = runCatching { repo.saveLastReport(lastReportName.value, rows) }.getOrNull()
-                lastReportSavedAt.value = savedAt ?: System.currentTimeMillis()
-                message.value = "Report loaded. ${rows.size} customers found."
-            } catch (e: Exception) {
-                error.value = "Could not read Excel: ${e.message ?: "unknown error"}"
-            } finally {
-                loading.value = false
-            }
+                val preview = repo.parseExcelPreview(uri).copy(fileName = displayName ?: "Report.xlsx")
+                importPreview.value = preview
+                if (preview.rows.isEmpty()) error.value = "No valid customer rows found. Check column format/template."
+            } catch (e: Exception) { error.value = "Could not read Excel: ${e.message ?: "unknown error"}" }
+            finally { loading.value = false }
         }
     }
 
+    fun confirmImportPreview() {
+        val preview = importPreview.value ?: return
+        viewModelScope.launch {
+            loading.value = true; error.value = null
+            try {
+                val (id, savedAt) = repo.commitImportedReport(preview)
+                reportRows.value = preview.rows
+                lastReportName.value = preview.fileName
+                lastReportSavedAt.value = savedAt
+                importPreview.value = null
+                message.value = "Imported ${preview.rows.size} customers. Snapshot #$id saved."
+            } catch (e: Exception) { error.value = "Import failed: ${e.message ?: "unknown error"}" }
+            finally { loading.value = false }
+        }
+    }
+    fun dismissImportPreview() { importPreview.value = null }
 
     fun beginContactLink(row: CustomerRow, pickedPhoneRaw: String) {
-        val normalized = Formatters.normalizePhone(pickedPhoneRaw)
-        if (normalized == null) {
-            error.value = "Could not read a valid phone number from contact."
-            return
-        }
-        pendingContact.value = PendingContactLink(
-            customerNo = row.customerNo,
-            customerName = row.customerName,
-            city = row.city,
-            asmName = row.asmName,
-            pickedPhone = normalized,
-        )
+        val normalized = Formatters.normalizePhone(pickedPhoneRaw) ?: run { error.value = "Could not read a valid phone number from contact."; return }
+        pendingContact.value = PendingContactLink(row.customerNo, row.customerName, row.city, row.asmName, normalized)
     }
-
     fun cancelContactLink() { pendingContact.value = null }
-
     fun confirmContactLink(onSaved: (() -> Unit)? = null) {
         val p = pendingContact.value ?: return
         viewModelScope.launch {
             val existing = uiState.value.savedCustomers.find { it.customerNo == p.customerNo }
-            repo.upsertSaved(
-                SavedCustomer(
-                    customerNo = p.customerNo,
-                    customerName = p.customerName,
-                    city = p.city,
-                    asmName = p.asmName,
-                    phoneNumber = p.pickedPhone,
-                    lastSentTimestamp = existing?.lastSentTimestamp,
-                    followUpNote = existing?.followUpNote,
-                )
-            )
+            repo.upsertSaved(SavedCustomer(p.customerNo, p.customerName, p.city, p.asmName, p.pickedPhone, existing?.lastSentTimestamp, existing?.followUpNote))
             pendingContact.value = null
             message.value = "Number saved for ${p.customerName}."
             onSaved?.invoke()
@@ -219,83 +193,85 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun openManualPhone(row: CustomerRow) { manualPhoneTarget.value = row }
     fun closeManualPhone() { manualPhoneTarget.value = null }
-
     fun saveManualPhone(row: CustomerRow, phoneRaw: String, onSaved: (() -> Unit)? = null) {
-        val normalized = Formatters.normalizePhone(phoneRaw)
-        if (normalized == null) {
-            error.value = "Enter a valid phone number (10 digits)."
-            return
-        }
+        val normalized = Formatters.normalizePhone(phoneRaw) ?: run { error.value = "Enter a valid phone number (10 digits)."; return }
         viewModelScope.launch {
             val existing = uiState.value.savedCustomers.find { it.customerNo == row.customerNo }
-            repo.upsertSaved(
-                SavedCustomer(
-                    customerNo = row.customerNo,
-                    customerName = row.customerName,
-                    city = row.city,
-                    asmName = row.asmName,
-                    phoneNumber = normalized,
-                    lastSentTimestamp = existing?.lastSentTimestamp,
-                    followUpNote = existing?.followUpNote,
-                )
-            )
+            repo.upsertSaved(SavedCustomer(row.customerNo, row.customerName, row.city, row.asmName, normalized, existing?.lastSentTimestamp, existing?.followUpNote))
             manualPhoneTarget.value = null
             message.value = "Number saved for ${row.customerName}."
             onSaved?.invoke()
         }
     }
+    fun removeDedicated(customerNo: String) { viewModelScope.launch { repo.deleteSaved(customerNo); message.value = "Customer removed from My List." } }
 
-    fun removeDedicated(customerNo: String) {
+    fun createReminderEvent(row: CustomerRow, phone: String, messageText: String): String {
+        val id = UUID.randomUUID().toString()
         viewModelScope.launch {
-            repo.deleteSaved(customerNo)
-            message.value = "Customer removed from My List."
+            repo.saveReminderEvent(ReminderEventEntity(id, row.customerNo, row.customerName, phone, row.totalOutstandingPaise,
+                when { row.hasAbove90() -> "ABOVE_90"; row.hasOverdue() -> "OVERDUE_31_PLUS"; row.notDue0To30Paise > 0 -> "NOT_DUE_0_30"; else -> "TOTAL" },
+                "PENDING", messageText, System.currentTimeMillis(), System.currentTimeMillis()))
+        }
+        return id
+    }
+    fun markReminderLaunched(id: String) { viewModelScope.launch { repo.updateReminderStatus(id, "WHATSAPP_LAUNCHED") } }
+    fun markReminderConfirmed(id: String) { viewModelScope.launch { repo.updateReminderStatus(id, "USER_CONFIRMED_SENT"); val ev = repo.getReminderById(id); if (ev != null) repo.markSent(ev.customerNo, System.currentTimeMillis()) } }
+    fun markReminderNotSent(id: String) { viewModelScope.launch { repo.updateReminderStatus(id, "NOT_SENT") } }
+    fun markReminderFailed(id: String, reason: String?) { viewModelScope.launch { repo.updateReminderStatus(id, "FAILED_TO_LAUNCH", reason) } }
+
+    fun markSent(customerNo: String) { viewModelScope.launch { repo.markSent(customerNo, System.currentTimeMillis()) } }
+
+    fun addPayment(customerNo: String, customerName: String, amountPaise: Long, method: String, reference: String?, note: String?, paidAt: Long) {
+        viewModelScope.launch {
+            try {
+                repo.recordPayment(PaymentEntity(customerNo = customerNo, customerName = customerName, amountPaise = amountPaise, paidAt = paidAt, method = method, reference = reference, note = note))
+                message.value = "Payment saved for $customerName."
+            } catch (e: Exception) { error.value = e.message ?: "Could not save payment." }
         }
     }
-
-    fun markSent(customerNo: String) {
-        viewModelScope.launch { repo.markSent(customerNo, System.currentTimeMillis()) }
+    fun reversePayment(id: Long, reason: String?) {
+        viewModelScope.launch {
+            runCatching { repo.reversePayment(id, reason) }
+                .onSuccess { message.value = "Payment reversed." }
+                .onFailure { error.value = it.message ?: "Could not reverse payment." }
+        }
     }
-
 
     fun exportBackup(uri: Uri, onDone: ((Int) -> Unit)? = null) {
         viewModelScope.launch {
-            loading.value = true
-            error.value = null
-            try {
-                val count = repo.exportBackup(uri)
-                message.value = "Backup saved ($count customers)."
-                onDone?.invoke(count)
-            } catch (e: Exception) {
-                error.value = "Backup export failed: ${e.message ?: "unknown error"}"
-            } finally {
-                loading.value = false
-            }
+            loading.value = true; error.value = null
+            try { val count = repo.exportBackup(uri); message.value = "Backup saved ($count customers)."; onDone?.invoke(count) }
+            catch (e: Exception) { error.value = "Backup export failed: ${e.message ?: "unknown error"}" }
+            finally { loading.value = false }
         }
     }
-
+    fun exportFullBackup(uri: Uri, onDone: (() -> Unit)? = null) {
+        viewModelScope.launch {
+            loading.value = true; error.value = null
+            try {
+                val json = repo.exportFullBackupJson()
+                getApplication<Application>().contentResolver.openOutputStream(uri, "wt")?.use { out ->
+                    out.write(json.toByteArray(Charsets.UTF_8))
+                } ?: error("Unable to open destination for backup.")
+                message.value = "Full backup exported."
+                onDone?.invoke()
+            } catch (e: Exception) { error.value = "Full backup export failed: ${e.message ?: "unknown error"}" }
+            finally { loading.value = false }
+        }
+    }
     fun importBackup(uri: Uri, onDone: ((Int) -> Unit)? = null) {
         viewModelScope.launch {
-            loading.value = true
-            error.value = null
-            try {
-                val count = repo.importBackup(uri)
-                message.value = "Backup restored ($count customers)."
-                onDone?.invoke(count)
-            } catch (e: Exception) {
-                error.value = "Backup import failed: ${e.message ?: "unknown error"}"
-            } finally {
-                loading.value = false
-            }
+            loading.value = true; error.value = null
+            try { val count = repo.importBackup(uri); message.value = "Backup restored ($count customers)."; onDone?.invoke(count) }
+            catch (e: Exception) { error.value = "Backup import failed: ${e.message ?: "unknown error"}" }
+            finally { loading.value = false }
         }
     }
-
     fun clearLoadedReport() {
         viewModelScope.launch {
             runCatching { repo.clearLastReport() }
-            reportRows.value = emptyList()
-            lastReportName.value = null
-            lastReportSavedAt.value = null
-            message.value = "Loaded report cleared. Saved numbers are kept."
+            reportRows.value = emptyList(); lastReportName.value = null; lastReportSavedAt.value = null
+            message.value = "Loaded report cleared. Saved numbers/history are kept."
         }
     }
 }
