@@ -13,7 +13,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -342,7 +345,6 @@ fun DueAppScreen(
     var showThemeDialog by remember { mutableStateOf(false) }
     var pendingImportUri by remember { mutableStateOf<Uri?>(null) }
     var pendingImportCount by remember { mutableStateOf<Int?>(null) }
-    var showSendLog by remember { mutableStateOf(false) }
     exportBackupNow = { name -> exportBackupLauncher.launch(name) }
     handleImportPicked = { uri ->
         pendingImportUri = uri
@@ -868,27 +870,6 @@ fun DueAppScreen(
         )
     }
 
-    if (showSendLog) {
-        val sent = state.savedCustomers.filter { (it.lastSentTimestamp ?: 0L) > 0L }.sortedByDescending { it.lastSentTimestamp }
-        AlertDialog(
-            onDismissRequest = { showSendLog = false },
-            icon = { Icon(Icons.Default.History, contentDescription = null) },
-            title = { Text("Send log (local)", fontWeight = FontWeight.Bold) },
-            text = {
-                if (sent.isEmpty()) Text("No WhatsApp open/send actions recorded yet.")
-                else LazyColumn(modifier = Modifier.heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(sent, key = { "log_${it.customerNo}" }) { c ->
-                        Column {
-                            Text(c.customerName, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("${c.customerNo} • ${SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(Date(c.lastSentTimestamp ?: 0L))}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { showSendLog = false }) { Text("Close") } },
-            dismissButton = {}
-        )
-    }
 
     if (showInstructions) {
         AlertDialog(
@@ -1201,7 +1182,7 @@ fun DueAppScreen(
                     item { HistoryScreen(state = state, onUpdatePromiseStatus = { id, status -> vm.updatePromiseStatus(id, status) }) }
                 }
                 4 -> { // Settings
-                    item { SettingsScreen(state = state, onTheme = { showThemeDialog = true }, onExport = { exportBackupNow("duesy_backup_${SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())}.json") }, onExportFull = { exportFullBackupLauncher.launch("duesy_full_backup_${SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())}.json") }, onImport = { importBackupLauncher.launch(arrayOf("application/json","text/*","*/*")) }, onTemplate = { downloadTemplateLauncher.launch("DueReminders_Excel_Template.xlsx") }, onCheckUpdate = { checkUpdates(manual = true) }, onAbout = { showAbout = true }, onInstructions = { showInstructions = true }, onClearReport = { showClearReportConfirm = true }, onSendLog = { showSendLog = true }) }
+                    item { SettingsScreen(state = state, onTheme = { showThemeDialog = true }, onExport = { exportBackupNow("duesy_backup_${SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())}.json") }, onExportFull = { exportFullBackupLauncher.launch("duesy_full_backup_${SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())}.json") }, onImport = { importBackupLauncher.launch(arrayOf("application/json","text/*","*/*")) }, onTemplate = { downloadTemplateLauncher.launch("DueReminders_Excel_Template.xlsx") }, onCheckUpdate = { checkUpdates(manual = true) }, onAbout = { showAbout = true }, onInstructions = { showInstructions = true }, onClearReport = { showClearReportConfirm = true }) }
                 }
             }
         }
@@ -1217,7 +1198,21 @@ fun DueAppScreen(
                     visible.last().index == total - 1 && (visible.last().offset + visible.last().size) <= info.viewportEndOffset)
             }
         }
-        if (canScroll) {
+        var showScrollbar by remember { mutableStateOf(false) }
+        LaunchedEffect(listState.isScrollInProgress, canScroll) {
+            if (listState.isScrollInProgress && canScroll) {
+                showScrollbar = true
+            } else {
+                kotlinx.coroutines.delay(700)
+                if (!listState.isScrollInProgress) showScrollbar = false
+            }
+        }
+        AnimatedVisibility(
+            visible = canScroll && showScrollbar,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.CenterEnd)
+        ) {
             val density = LocalDensity.current
             var trackHeightPx by remember { mutableStateOf(1) }
             val thumbHeightPx = with(density) { 52.dp.toPx() }
@@ -1235,7 +1230,6 @@ fun DueAppScreen(
 
             Box(
                 modifier = Modifier
-                    .align(Alignment.CenterEnd)
                     .padding(end = 3.dp, top = 10.dp, bottom = 10.dp)
                     .width(22.dp)
                     .fillMaxHeight()
@@ -1272,12 +1266,18 @@ fun DueAppScreen(
                             RoundedCornerShape(8.dp)
                         )
                         .pointerInput(maxThumbOffset) {
-                            detectVerticalDragGestures { change, dragAmount ->
-                                change.consume()
-                                if (maxThumbOffset <= 1f) return@detectVerticalDragGestures
-                                val ratio = scrollableContentPx / maxThumbOffset
-                                listState.dispatchRawDelta(dragAmount * ratio)
-                            }
+                            detectVerticalDragGestures(
+                                onDragStart = { showScrollbar = true },
+                                onDragEnd = { },
+                                onDragCancel = { },
+                                onVerticalDrag = { change, dragAmount ->
+                                    change.consume()
+                                    showScrollbar = true
+                                    if (maxThumbOffset <= 1f) return@detectVerticalDragGestures
+                                    val ratio = scrollableContentPx / maxThumbOffset
+                                    listState.dispatchRawDelta(dragAmount * ratio)
+                                }
+                            )
                         }
                 ) {
                     Column(
@@ -2057,21 +2057,28 @@ private fun HistoryScreen(state: UiState, onUpdatePromiseStatus: (Long, String) 
 }
 
 @Composable
-private fun SettingsScreen(state: UiState, onTheme: () -> Unit, onExport: () -> Unit, onExportFull: () -> Unit, onImport: () -> Unit, onTemplate: () -> Unit, onCheckUpdate: () -> Unit, onAbout: () -> Unit, onInstructions: () -> Unit, onClearReport: () -> Unit, onSendLog: () -> Unit) {
+private fun SettingsScreen(state: UiState, onTheme: () -> Unit, onExport: () -> Unit, onExportFull: () -> Unit, onImport: () -> Unit, onTemplate: () -> Unit, onCheckUpdate: () -> Unit, onAbout: () -> Unit, onInstructions: () -> Unit, onClearReport: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Settings", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        SettingsAction("Theme & appearance", "Light / Dark / Green / Blue / High contrast", onTheme)
-        SettingsAction("Backup numbers (JSON)", "Export saved customer numbers", onExport)
-        SettingsAction("Export full backup (JSON)", "Numbers + snapshots + payments + reminder history", onExportFull)
-        SettingsAction("Import backup", "Restore/merge saved numbers (supports full backup JSON)", onImport)
+        SettingsSection("Appearance")
+        SettingsAction("Theme", "System default, Green, Blue, Dark, or High contrast", onTheme)
+        SettingsSection("Backup & data")
+        SettingsAction("Export full backup (recommended)", "Numbers, report snapshots, payments, reminders, promises, import history", onExportFull)
+        SettingsAction("Restore backup", "Import a full backup or numbers-only JSON backup", onImport)
+        SettingsAction("Export numbers only", "Legacy JSON with saved customer numbers only", onExport)
         SettingsAction("Download Excel template", "Correct .xlsx format for import", onTemplate)
+        SettingsAction("Clear loaded report", "Remove current report view. Saved numbers and history stay safe.", onClearReport)
+        SettingsSection("App")
         SettingsAction("Check for update", "Current v${BuildConfig.VERSION_NAME}", onCheckUpdate)
-        SettingsAction("Clear loaded report", "Remove the currently loaded Excel report. Saved numbers/history are kept.", onClearReport)
-        SettingsAction("Send log", "View recent reminder activity", onSendLog)
-        SettingsAction("Instructions", "How to import, save numbers, send reminders", onInstructions)
+        SettingsAction("Instructions", "How to import, save numbers, send reminders, record payments", onInstructions)
         SettingsAction("About / version", "Duesy info and privacy", onAbout)
-        Text("Privacy: data stays on device. No server upload. WhatsApp opens only when you tap send.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+        Text("Privacy: data stays on device. No server upload. WhatsApp opens only when you tap Send.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
     }
+}
+
+@Composable
+private fun SettingsSection(title: String) {
+    Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
 }
 
 @Composable

@@ -27,7 +27,7 @@ class AppPrefs(context: Context) {
         set(value) { prefs.edit().putString("sent_filter", value).apply() }
 
     var themeMode: String
-        get() = prefs.getString("theme_mode", "green") ?: "green" // green|blue|contrast
+        get() = prefs.getString("theme_mode", "auto") ?: "auto" // auto|green|blue|dark|contrast
         set(value) { prefs.edit().putString("theme_mode", value).apply() }
 
     var numbersSavedSinceBackup: Int
