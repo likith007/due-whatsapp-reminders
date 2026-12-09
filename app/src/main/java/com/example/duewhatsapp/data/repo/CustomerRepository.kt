@@ -5,8 +5,10 @@ import android.net.Uri
 import androidx.room.withTransaction
 import com.example.duewhatsapp.data.db.*
 import com.example.duewhatsapp.data.model.CustomerRow
+import com.example.duewhatsapp.util.ExcelColumnMapping
 import com.example.duewhatsapp.util.ExcelImportPreview
 import com.example.duewhatsapp.util.ExcelParser
+import com.example.duewhatsapp.util.ExcelWorkbookInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
@@ -38,8 +40,31 @@ class CustomerRepository(context: Context) {
     suspend fun deleteSaved(customerNo: String) = dao.deleteById(customerNo)
     suspend fun markSent(customerNo: String, timestamp: Long) = dao.markSent(customerNo, timestamp)
 
+    suspend fun inspectExcel(uri: Uri, fallbackName: String?): ExcelWorkbookInfo = withContext(Dispatchers.IO) {
+        ExcelParser.inspectFromUri(appContext, uri, fallbackName)
+    }
+
     suspend fun parseExcelPreview(uri: Uri): ExcelImportPreview = withContext(Dispatchers.IO) {
         ExcelParser.parsePreviewFromUri(appContext, uri)
+    }
+
+    suspend fun parseExcelPreview(
+        uri: Uri,
+        sheetIndex: Int,
+        mapping: ExcelColumnMapping?,
+        headerRowIndex: Int,
+        fallbackName: String?,
+        workbookInfo: ExcelWorkbookInfo?,
+    ): ExcelImportPreview = withContext(Dispatchers.IO) {
+        ExcelParser.parsePreviewFromUri(
+            context = appContext,
+            uri = uri,
+            sheetIndex = sheetIndex,
+            mapping = mapping,
+            headerRowIndex = headerRowIndex,
+            fallbackName = fallbackName,
+            workbookInfo = workbookInfo,
+        )
     }
 
     suspend fun commitImportedReport(preview: ExcelImportPreview): Pair<Long, Long> = withContext(Dispatchers.IO) {

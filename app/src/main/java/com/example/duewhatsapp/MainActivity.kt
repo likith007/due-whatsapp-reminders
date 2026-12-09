@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -121,6 +123,7 @@ import com.example.duewhatsapp.ui.theme.AppThemeMode
 import com.example.duewhatsapp.util.AppPrefs
 import com.example.duewhatsapp.util.Formatters
 import com.example.duewhatsapp.util.MessageBuilder
+import com.example.duewhatsapp.util.ExcelColumnMapping
 import com.example.duewhatsapp.util.ExcelImportPreview
 import com.example.duewhatsapp.data.money.Paise
 import androidx.compose.material.icons.filled.Dashboard
@@ -230,6 +233,7 @@ fun DueAppScreen(
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val snackbar = remember { SnackbarHostState() }
+    val importSession by vm.importSession.collectAsStateWithLifecycle()
     var pendingPickRow by remember { mutableStateOf<CustomerRow?>(null) }
     var pendingDelete by remember { mutableStateOf<CustomerRow?>(null) }
 
@@ -427,23 +431,73 @@ fun DueAppScreen(
     }
     val preview = state.importPreview
     if (preview != null) {
+        var showMapping by remember { mutableStateOf(false) }
+        val sheets = importSession?.workbook?.sheets ?: preview.sheets
         AlertDialog(
             onDismissRequest = { vm.dismissImportPreview() },
             icon = { Icon(Icons.Default.UploadFile, contentDescription = null) },
             title = { Text("Import preview", fontWeight = FontWeight.Bold) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("File: ${preview.fileName ?: "Report"}")
-                    Text("Sheet: ${preview.sheetName}")
-                    Text("Valid customers: ${preview.rows.size}  •  Rows read: ${preview.totalRowsRead}")
-                    if (preview.duplicateCustomerNos > 0) Text("Duplicate codes merged: ${preview.duplicateCustomerNos}", color = Color(0xFFB26A00))
-                    val issues = preview.issues.take(6)
-                    if (issues.isNotEmpty()) {
-                        Text("Issues:", fontWeight = FontWeight.SemiBold)
-                        issues.forEach { Text("• ${if (it.rowNumber>0) "Row ${it.rowNumber}: " else ""}${it.message}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                        if (preview.issues.size > 6) Text("…and ${preview.issues.size - 6} more", style = MaterialTheme.typography.bodySmall)
+                Column(
+                    Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text("File: ${preview.fileName ?: "Report"}", style = MaterialTheme.typography.bodySmall)
+                    if (sheets.size > 1) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Sheet", style = MaterialTheme.typography.labelMedium)
+                            HeaderDropdown(
+                                options = sheets.map { it.name },
+                                selected = preview.sheetName,
+                                onSelected = { name ->
+                                    val idx = sheets.indexOfFirst { it.name == name }
+                                    if (idx >= 0) vm.selectImportSheet(idx)
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    } else {
+                        Text("Sheet: ${preview.sheetName}", style = MaterialTheme.typography.bodySmall)
                     }
-                    Text("Import will save a report snapshot. Existing saved numbers and history are kept.", style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        "Header row: ${preview.headerRowIndex + 1}  •  Valid customers: ${preview.rows.size}  •  Rows read: ${preview.totalRowsRead}",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    if (preview.duplicateCustomerNos > 0) {
+                        Text("Duplicate codes merged: ${preview.duplicateCustomerNos}", color = Color(0xFFB26A00), style = MaterialTheme.typography.bodySmall)
+                    }
+                    TextButton(onClick = { showMapping = !showMapping }) {
+                        Text(if (showMapping) "Hide column mapping" else "Adjust column mapping")
+                    }
+                    if (showMapping && importSession != null) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            MappingEditor(
+                                mapping = importSession!!.mapping,
+                                headers = preview.headers,
+                                onMappingChange = { vm.applyImportMapping(it) },
+                                onRedetect = { vm.redetectImportColumns() }
+                            )
+                        }
+                    } else {
+                        Text(
+                            preview.mapping.summary(preview.headers),
+                            style = MaterialTheme.typography.bodySmall,
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace
+                        )
+                    }
+                    val issuesToShow = preview.issues.take(8)
+                    if (issuesToShow.isNotEmpty()) {
+                        Text("Warnings / issues:", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
+                        issuesToShow.forEach {
+                            Text(
+                                "• ${if (it.rowNumber > 0) "Row ${it.rowNumber}: " else ""}${it.message}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (it.blocking) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        if (preview.issues.size > 8) Text("…and ${preview.issues.size - 8} more", style = MaterialTheme.typography.bodySmall)
+                    }
+                    Text("Import saves a new report snapshot. Existing numbers, payments and history are kept.", style = MaterialTheme.typography.bodySmall)
                 }
             },
             confirmButton = { Button(onClick = { vm.confirmImportPreview() }, enabled = preview.rows.isNotEmpty()) { Text("Import") } },
@@ -491,16 +545,16 @@ fun DueAppScreen(
                     Text("Code: ${r.customerNo}", style = MaterialTheme.typography.bodySmall)
                     Text("City: ${r.city.ifBlank { "-" }}  •  ASM: ${r.asmName.ifBlank { "-" }}", style = MaterialTheme.typography.bodySmall)
                     HorizontalDivider()
-                    InfoLine("0-15", Formatters.inr(r.due0To15))
-                    InfoLine("16-30", Formatters.inr(r.due16To30))
-                    InfoLine("31-45", Formatters.inr(r.due31To45))
-                    InfoLine("46-60", Formatters.inr(r.due46To60))
-                    InfoLine("61-90", Formatters.inr(r.due61To90))
-                    InfoLine("Above 90", Formatters.inr(r.dueAbove90), valueColor = if (r.dueAbove90>0) Color(0xFFC93D39) else MaterialTheme.colorScheme.onSurface)
+                    InfoLine("0-15", Formatters.inrPaise(r.due0To15Paise))
+                    InfoLine("16-30", Formatters.inrPaise(r.due16To30Paise))
+                    InfoLine("31-45", Formatters.inrPaise(r.due31To45Paise))
+                    InfoLine("46-60", Formatters.inrPaise(r.due46To60Paise))
+                    InfoLine("61-90", Formatters.inrPaise(r.due61To90Paise))
+                    InfoLine("Above 90", Formatters.inrPaise(r.dueAbove90Paise), valueColor = if (r.dueAbove90Paise>0L) Color(0xFFC93D39) else MaterialTheme.colorScheme.onSurface)
                     HorizontalDivider()
-                    InfoLine("0-30 (Not due)", Formatters.inr(r.notDue0To30), valueColor = Color(0xFF1F8F5F))
-                    InfoLine("Overdue 31+", Formatters.inr(r.overdue31Plus), valueColor = Color(0xFFD9534F))
-                    InfoLine("Total Outstanding", Formatters.inr(r.totalOutstanding), valueColor = Color(0xFF2F6FDB))
+                    InfoLine("0-30 (Not due)", Formatters.inrPaise(r.notDue0To30Paise), valueColor = Color(0xFF1F8F5F))
+                    InfoLine("Overdue 31+", Formatters.inrPaise(r.overdue31PlusPaise), valueColor = Color(0xFFD9534F))
+                    InfoLine("Total Outstanding", Formatters.inrPaise(r.totalOutstandingPaise), valueColor = Color(0xFF2F6FDB))
                     HorizontalDivider()
                     Text("Payment details", fontWeight = FontWeight.SemiBold)
                     Text("A/C: ${r.virtualAccountNo.ifBlank { "-" }}", style = MaterialTheme.typography.bodySmall)
@@ -619,7 +673,6 @@ fun DueAppScreen(
         )
     }
 
-    var menuExpanded by remember { mutableStateOf(false) }
     var showInstructions by remember { mutableStateOf(false) }
     var showClearReportConfirm by remember { mutableStateOf(false) }
     val downloadTemplateLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) { uri ->
@@ -796,30 +849,7 @@ fun DueAppScreen(
                     Brush.horizontalGradient(
                         listOf(Color(0xFF169B76), Color(0xFF2F7FD8))
                     )
-                ),
-                actions = {
-                    Box {
-                        IconButton(onClick = { menuExpanded = true }) {
-                            Icon(Icons.Default.Menu, contentDescription = "Menu")
-                        }
-                        DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }, modifier = Modifier.width(260.dp)) {
-                            Text("Data", modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                            DropdownMenuItem(text = { Text("Backup Numbers") }, leadingIcon = { Icon(Icons.Default.FileDownload, null) }, onClick = { menuExpanded = false; exportBackupNow("due_whatsapp_backup_${SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())}.json") })
-                            DropdownMenuItem(text = { Text("Import Backup") }, leadingIcon = { Icon(Icons.Default.Restore, null) }, onClick = { menuExpanded = false; importBackupLauncher.launch(arrayOf("application/json", "text/*", "*/*")) })
-                            DropdownMenuItem(text = { Text("Clear Loaded Report") }, leadingIcon = { Icon(Icons.Default.DeleteSweep, null) }, onClick = { menuExpanded = false; showClearReportConfirm = true })
-                            HorizontalDivider()
-                            Text("Tools", modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                            DropdownMenuItem(text = { Text("Download Excel Template") }, leadingIcon = { Icon(Icons.Default.Description, null) }, onClick = { menuExpanded = false; downloadTemplateLauncher.launch("DueReminders_Excel_Template.xlsx") })
-                            DropdownMenuItem(text = { Text("Send Log") }, leadingIcon = { Icon(Icons.Default.History, null) }, onClick = { menuExpanded = false; showSendLog = true })
-                            DropdownMenuItem(text = { Text("Theme") }, leadingIcon = { Icon(Icons.Default.Palette, null) }, onClick = { menuExpanded = false; showThemeDialog = true })
-                            HorizontalDivider()
-                            Text("App", modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                            DropdownMenuItem(text = { Text("Auto Update") }, leadingIcon = { Icon(Icons.Default.SystemUpdate, null) }, onClick = { menuExpanded = false; checkUpdates(manual = true) })
-                            DropdownMenuItem(text = { Text("Instructions") }, leadingIcon = { Icon(Icons.Default.Info, null) }, onClick = { menuExpanded = false; showInstructions = true })
-                            DropdownMenuItem(text = { Text("About / Version") }, leadingIcon = { Icon(Icons.Default.Info, null) }, onClick = { menuExpanded = false; showAbout = true })
-                        }
-                    }
-                }
+                )
             )
         },
         snackbarHost = { SnackbarHost(snackbar) },
@@ -861,7 +891,7 @@ fun DueAppScreen(
         val activeReminderItems = reminderItems
         val baseByPeriod = when (reminderFilter) {
             "above_90" -> activeReminderItems.filter { it.row.hasAbove90() }
-            "not_due_0_30" -> activeReminderItems.filter { it.row.notDue0To30 > 0.0 && !it.row.hasOverdue() }
+            "not_due_0_30" -> activeReminderItems.filter { it.row.notDue0To30Paise > 0L && !it.row.hasOverdue() }
             "overdue_31_plus" -> activeReminderItems.filter { it.row.hasOverdue() }
             else -> activeReminderItems
         }
@@ -869,14 +899,14 @@ fun DueAppScreen(
             val q = reminderSearch.trim().lowercase()
             q.isBlank() || item.row.customerName.lowercase().contains(q) || item.row.customerNo.lowercase().contains(q)
         }
-        val selectedTotalNotDue = filteredReminders.sumOf { it.row.notDue0To30 }
-        val selectedTotalOverdue = filteredReminders.sumOf { it.row.overdue31Plus }
-        val selectedTotalOutstanding = filteredReminders.sumOf { it.row.totalOutstanding }
+        val selectedTotalNotDue = filteredReminders.sumOf { it.row.notDue0To30Paise }
+        val selectedTotalOverdue = filteredReminders.sumOf { it.row.overdue31PlusPaise }
+        val selectedTotalOutstanding = filteredReminders.sumOf { it.row.totalOutstandingPaise }
         val selectedSentToday = filteredReminders.count { Formatters.isSentToday(it.saved?.lastSentTimestamp) }
         val countTotal = activeReminderItems.size
         val countOverdue = activeReminderItems.count { it.row.hasOverdue() }
         val countAbove90 = activeReminderItems.count { it.row.hasAbove90() }
-        val countNotDue = activeReminderItems.count { it.row.notDue0To30 > 0.0 && !it.row.hasOverdue() }
+        val countNotDue = activeReminderItems.count { it.row.notDue0To30Paise > 0L && !it.row.hasOverdue() }
 
         LazyColumn(
             state = listState,
@@ -993,7 +1023,7 @@ fun DueAppScreen(
                     item { HistoryScreen(state = state, onExportBackup = { exportBackupNow("duesy_backup_${SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())}.json") }, onImportBackup = { importBackupLauncher.launch(arrayOf("application/json","text/*","*/*")) }) }
                 }
                 4 -> { // Settings
-                    item { SettingsScreen(state = state, onTheme = { showThemeDialog = true }, onExport = { exportBackupNow("duesy_backup_${SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())}.json") }, onExportFull = { exportFullBackupLauncher.launch("duesy_full_backup_${SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())}.json") }, onImport = { importBackupLauncher.launch(arrayOf("application/json","text/*","*/*")) }, onTemplate = { downloadTemplateLauncher.launch("DueReminders_Excel_Template.xlsx") }, onCheckUpdate = { checkUpdates(manual = true) }, onAbout = { showAbout = true }, onInstructions = { showInstructions = true }) }
+                    item { SettingsScreen(state = state, onTheme = { showThemeDialog = true }, onExport = { exportBackupNow("duesy_backup_${SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())}.json") }, onExportFull = { exportFullBackupLauncher.launch("duesy_full_backup_${SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())}.json") }, onImport = { importBackupLauncher.launch(arrayOf("application/json","text/*","*/*")) }, onTemplate = { downloadTemplateLauncher.launch("DueReminders_Excel_Template.xlsx") }, onCheckUpdate = { checkUpdates(manual = true) }, onAbout = { showAbout = true }, onInstructions = { showInstructions = true }, onClearReport = { showClearReportConfirm = true }, onSendLog = { showSendLog = true }) }
                 }
             }
         }
@@ -1152,19 +1182,19 @@ private fun LinearLoadingBar() {
 
 @Composable
 private fun SummaryTiles(
-    totalNotDue: Double,
-    totalOverdue: Double,
-    totalOutstanding: Double,
+    totalNotDue: Long,
+    totalOverdue: Long,
+    totalOutstanding: Long,
     sentToday: Int,
     totalCustomers: Int,
 ) {
     Column(modifier = Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-            BigStatTile("0–30 Days\nNot due yet", Formatters.inr(totalNotDue), Color(0xFF4CAF7A).copy(alpha=0.12f), Color(0xFF4CAF7A), Modifier.weight(1f))
-            BigStatTile("31+ Days\nOverdue", Formatters.inr(totalOverdue), Color(0xFFE35D5D).copy(alpha=0.10f), Color(0xFFE35D5D), Modifier.weight(1f))
+            BigStatTile("0–30 Days\nNot due yet", Formatters.inrPaise(totalNotDue), Color(0xFF4CAF7A).copy(alpha=0.12f), Color(0xFF4CAF7A), Modifier.weight(1f))
+            BigStatTile("31+ Days\nOverdue", Formatters.inrPaise(totalOverdue), Color(0xFFE35D5D).copy(alpha=0.10f), Color(0xFFE35D5D), Modifier.weight(1f))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-            BigStatTile("Total\nOutstanding", Formatters.inr(totalOutstanding), Color(0xFF4F8BFF).copy(alpha=0.10f), Color(0xFF4F8BFF), Modifier.weight(1f))
+            BigStatTile("Total\nOutstanding", Formatters.inrPaise(totalOutstanding), Color(0xFF4F8BFF).copy(alpha=0.10f), Color(0xFF4F8BFF), Modifier.weight(1f))
             BigStatTile("Sent Today", "$sentToday / $totalCustomers", MaterialTheme.colorScheme.tertiaryContainer.copy(alpha=0.45f), Color(0xFFE0A04A), Modifier.weight(1f))
         }
     }
@@ -1364,25 +1394,25 @@ private fun DueCustomerCard(item: DueCustomer, onSend: () -> Unit, onDetails: ()
     val primaryLabel = when {
         row.hasAbove90() -> "Above 90 Due"
         row.hasOverdue() -> "Overdue 31+ Due"
-        row.notDue0To30 > 0.0 -> "0–30 Due"
+        row.notDue0To30Paise > 0L -> "0–30 Due"
         else -> "Total Outstanding"
     }
     val primaryAmount = when {
-        row.hasAbove90() -> row.dueAbove90
-        row.hasOverdue() -> row.overdue31Plus
-        row.notDue0To30 > 0.0 -> row.notDue0To30
-        else -> row.totalOutstanding
+        row.hasAbove90() -> row.dueAbove90Paise
+        row.hasOverdue() -> row.overdue31PlusPaise
+        row.notDue0To30Paise > 0L -> row.notDue0To30Paise
+        else -> row.totalOutstandingPaise
     }
     val primaryColor = when {
         row.hasAbove90() || row.hasOverdue() -> Color(0xFFC93D39)
-        row.notDue0To30 > 0.0 -> Color(0xFF1F8F5F)
+        row.notDue0To30Paise > 0L -> Color(0xFF1F8F5F)
         else -> Color(0xFF2F6FDB)
     }
     val cardTint = when {
         urgent -> Color(0xFFE45A5A)
         sentToday -> Color(0xFF43B97A)
         row.hasOverdue() -> Color(0xFFE07A3A)
-        row.notDue0To30 > 0.0 -> Color(0xFF2E8BCF)
+        row.notDue0To30Paise > 0L -> Color(0xFF2E8BCF)
         else -> Color(0xFF2F6FDB)
     }
 
@@ -1402,7 +1432,7 @@ private fun DueCustomerCard(item: DueCustomer, onSend: () -> Unit, onDetails: ()
                         CodeBadge(row.customerNo)
                         if (urgent) SmallPill("URGENT 90+", Color(0xFFD9534F).copy(alpha=0.10f), Color(0xFFC93D39))
                         if (sentToday) SmallPill("SENT", Color(0xFF2E8B57).copy(alpha=0.12f), Color(0xFF1F7A4A), Icons.Default.CheckCircle)
-                        if (!row.hasOverdue() && row.notDue0To30 > 0.0) SmallPill("0-30 DUE", Color(0xFF2E8BCF).copy(alpha=0.10f), Color(0xFF246FA6))
+                        if (!row.hasOverdue() && row.notDue0To30Paise > 0L) SmallPill("0-30 DUE", Color(0xFF2E8BCF).copy(alpha=0.10f), Color(0xFF246FA6))
                     }
                     Spacer(Modifier.height(2.dp))
                     Text("${row.city.ifBlank { "-" }} • ${row.asmName.ifBlank { "-" }}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1421,15 +1451,15 @@ private fun DueCustomerCard(item: DueCustomer, onSend: () -> Unit, onDetails: ()
             Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f), shape = RoundedCornerShape(8.dp), border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha=0.25f))) {
                 Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp)) {
                     Text(primaryLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
-                    Text(Formatters.inr(primaryAmount), style = MaterialTheme.typography.titleSmall, color = primaryColor, fontWeight = FontWeight.ExtraBold)
+                    Text(Formatters.inrPaise(primaryAmount), style = MaterialTheme.typography.titleSmall, color = primaryColor, fontWeight = FontWeight.ExtraBold)
                     Spacer(Modifier.height(4.dp))
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        AmountMini("0–30", row.notDue0To30, Modifier.weight(1f), Color(0xFF1F8F5F))
-                        AmountMini("31–90+", row.overdue31Plus, Modifier.weight(1f), Color(0xFFD9534F))
-                        AmountMini("Total", row.totalOutstanding, Modifier.weight(1f), MaterialTheme.colorScheme.secondary)
+                        AmountMini("0–30", row.notDue0To30Paise, Modifier.weight(1f), Color(0xFF1F8F5F))
+                        AmountMini("31–90+", row.overdue31PlusPaise, Modifier.weight(1f), Color(0xFFD9534F))
+                        AmountMini("Total", row.totalOutstandingPaise, Modifier.weight(1f), MaterialTheme.colorScheme.secondary)
                     }
-                    if (row.dueAbove90 > 0) {
-                        Text("Above 90: ${Formatters.inr(row.dueAbove90)}", style = MaterialTheme.typography.labelSmall, color = Color(0xFFC93D39), fontWeight = FontWeight.Bold)
+                    if (row.dueAbove90Paise > 0L) {
+                        Text("Above 90: ${Formatters.inrPaise(row.dueAbove90Paise)}", style = MaterialTheme.typography.labelSmall, color = Color(0xFFC93D39), fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -1462,10 +1492,10 @@ private fun DueCustomerCard(item: DueCustomer, onSend: () -> Unit, onDetails: ()
 }
 
 @Composable
-private fun AmountMini(label: String, value: Double, modifier: Modifier = Modifier, color: Color) {
+private fun AmountMini(label: String, value: Long, modifier: Modifier = Modifier, color: Color) {
     Column(modifier = modifier) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Medium)
-        Text(Formatters.inr(value), style = MaterialTheme.typography.titleSmall, color = if (value > 0) color else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha=0.8f), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(Formatters.inrPaise(value), style = MaterialTheme.typography.titleSmall, color = if (value > 0L) color else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha=0.8f), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -1684,7 +1714,7 @@ private fun HistoryScreen(state: UiState, onExportBackup: () -> Unit, onImportBa
 }
 
 @Composable
-private fun SettingsScreen(state: UiState, onTheme: () -> Unit, onExport: () -> Unit, onExportFull: () -> Unit, onImport: () -> Unit, onTemplate: () -> Unit, onCheckUpdate: () -> Unit, onAbout: () -> Unit, onInstructions: () -> Unit) {
+private fun SettingsScreen(state: UiState, onTheme: () -> Unit, onExport: () -> Unit, onExportFull: () -> Unit, onImport: () -> Unit, onTemplate: () -> Unit, onCheckUpdate: () -> Unit, onAbout: () -> Unit, onInstructions: () -> Unit, onClearReport: () -> Unit, onSendLog: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Settings", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         SettingsAction("Theme & appearance", "Light / Dark / Green / Blue / High contrast", onTheme)
@@ -1693,6 +1723,8 @@ private fun SettingsScreen(state: UiState, onTheme: () -> Unit, onExport: () -> 
         SettingsAction("Import backup", "Restore/merge saved numbers (supports full backup JSON)", onImport)
         SettingsAction("Download Excel template", "Correct .xlsx format for import", onTemplate)
         SettingsAction("Check for update", "Current v${BuildConfig.VERSION_NAME}", onCheckUpdate)
+        SettingsAction("Clear loaded report", "Remove the currently loaded Excel report. Saved numbers/history are kept.", onClearReport)
+        SettingsAction("Send log", "View recent reminder activity", onSendLog)
         SettingsAction("Instructions", "How to import, save numbers, send reminders", onInstructions)
         SettingsAction("About / version", "Duesy info and privacy", onAbout)
         Text("Privacy: data stays on device. No server upload. WhatsApp opens only when you tap send.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
@@ -1759,4 +1791,83 @@ private fun PromiseDialog(row: CustomerRow, onDismiss: () -> Unit, onSave: (Long
         confirmButton = { Button(onClick = { val p = parsed ?: return@Button; val d = daysInt ?: 0; val due = System.currentTimeMillis() + d.coerceAtLeast(0) * 86_400_000L; onSave(p.value, due, remark.ifBlank { null }) }, enabled = parsed != null && parsed.value > 0 && daysInt != null) { Text("Save") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
+}
+
+@Composable
+private fun HeaderDropdown(
+    options: List<String>,
+    selected: String,
+    onSelected: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    includeNotMapped: Boolean = false,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box(modifier) {
+        OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
+            Text(
+                selected.ifBlank { "Select" },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            if (includeNotMapped) {
+                DropdownMenuItem(text = { Text("Not mapped") }, onClick = { expanded = false; onSelected("Not mapped") })
+            }
+            options.distinct().forEach { opt ->
+                DropdownMenuItem(
+                    text = { Text(opt.ifBlank { "(blank)" }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    onClick = { expanded = false; onSelected(opt) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MappingRow(
+    label: String,
+    headers: List<String>,
+    selectedIndex: Int?,
+    onSelect: (Int?) -> Unit,
+) {
+    val selectedName = selectedIndex?.let { headers.getOrNull(it) } ?: "Not mapped"
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+        HeaderDropdown(
+            options = headers,
+            selected = selectedName,
+            includeNotMapped = true,
+            onSelected = { name ->
+                onSelect(if (name == "Not mapped") null else headers.indexOfFirst { it == name }.takeIf { it >= 0 })
+            },
+            modifier = Modifier.weight(1.4f)
+        )
+    }
+}
+
+@Composable
+private fun MappingEditor(
+    mapping: ExcelColumnMapping,
+    headers: List<String>,
+    onMappingChange: (ExcelColumnMapping) -> Unit,
+    onRedetect: () -> Unit,
+) {
+    MappingRow("Customer no", headers, mapping.customerNo) { onMappingChange(mapping.copy(customerNo = it)) }
+    MappingRow("Customer name", headers, mapping.customerName) { onMappingChange(mapping.copy(customerName = it)) }
+    MappingRow("ASM", headers, mapping.asm) { onMappingChange(mapping.copy(asm = it)) }
+    MappingRow("City", headers, mapping.city) { onMappingChange(mapping.copy(city = it)) }
+    MappingRow("Due 0-15", headers, mapping.due0To15) { onMappingChange(mapping.copy(due0To15 = it)) }
+    MappingRow("Due 16-30", headers, mapping.due16To30) { onMappingChange(mapping.copy(due16To30 = it)) }
+    MappingRow("Due 31-45", headers, mapping.due31To45) { onMappingChange(mapping.copy(due31To45 = it)) }
+    MappingRow("Due 46-60", headers, mapping.due46To60) { onMappingChange(mapping.copy(due46To60 = it)) }
+    MappingRow("Due 61-90", headers, mapping.due61To90) { onMappingChange(mapping.copy(due61To90 = it)) }
+    MappingRow("Due 90+", headers, mapping.dueAbove90) { onMappingChange(mapping.copy(dueAbove90 = it)) }
+    MappingRow("Total outstanding", headers, mapping.totalOutstanding) { onMappingChange(mapping.copy(totalOutstanding = it)) }
+    TextButton(onClick = onRedetect) { Text("Re-detect columns automatically") }
 }

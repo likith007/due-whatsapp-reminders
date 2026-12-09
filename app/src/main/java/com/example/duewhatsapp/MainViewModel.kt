@@ -12,7 +12,9 @@ import com.example.duewhatsapp.data.db.ReportSnapshotEntity
 import com.example.duewhatsapp.data.db.SavedCustomer
 import com.example.duewhatsapp.data.model.CustomerRow
 import com.example.duewhatsapp.data.repo.CustomerRepository
+import com.example.duewhatsapp.util.ExcelColumnMapping
 import com.example.duewhatsapp.util.ExcelImportPreview
+import com.example.duewhatsapp.util.ExcelWorkbookInfo
 import com.example.duewhatsapp.util.Formatters
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -58,6 +60,16 @@ data class PendingContactLink(
     val pickedPhone: String,
 )
 
+/** In-progress Excel import: lets the user pick a sheet and adjust column mapping. */
+data class ImportSession(
+    val uri: Uri,
+    val fileName: String,
+    val workbook: ExcelWorkbookInfo,
+    val sheetIndex: Int,
+    val headerRowIndex: Int,
+    val mapping: ExcelColumnMapping,
+)
+
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = CustomerRepository(app)
     private val prefs = app.getSharedPreferences("due_whatsapp_prefs", Application.MODE_PRIVATE)
@@ -75,6 +87,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val pendingContact = MutableStateFlow<PendingContactLink?>(null)
     private val manualPhoneTarget = MutableStateFlow<CustomerRow?>(null)
     private val importPreview = MutableStateFlow<ExcelImportPreview?>(null)
+    private val importSessionState = MutableStateFlow<ImportSession?>(null)
+    val importSession: StateFlow<ImportSession?> = importSessionState
 
     private data class Core(
         val rows: List<CustomerRow>, val saved: List<SavedCustomer>, val snapshots: List<ReportSnapshotEntity>,
@@ -154,12 +168,69 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             loading.value = true; error.value = null
             try {
-                val preview = repo.parseExcelPreview(uri).copy(fileName = displayName ?: "Report.xlsx")
-                importPreview.value = preview
-                if (preview.rows.isEmpty()) error.value = "No valid customer rows found. Check column format/template."
-            } catch (e: Exception) { error.value = "Could not read Excel: ${e.message ?: "unknown error"}" }
+                val info = repo.inspectExcel(uri, displayName)
+                require(info.sheets.isNotEmpty()) { "No sheets found in the workbook." }
+                val name = displayName ?: info.fileName ?: "Report.xlsx"
+                val first = info.sheets.first()
+                val session = ImportSession(uri, name, info, first.index, first.headerRowIndex, first.detectedMapping)
+                importSessionState.value = session
+                parseSession(session)
+            } catch (e: Exception) {
+                error.value = "Could not read Excel: ${e.message ?: "unknown error"}"
+            } finally {
+                loading.value = false
+            }
+        }
+    }
+
+    private suspend fun parseSession(session: ImportSession) {
+        val preview = repo.parseExcelPreview(
+            uri = session.uri,
+            sheetIndex = session.sheetIndex,
+            mapping = session.mapping,
+            headerRowIndex = session.headerRowIndex,
+            fallbackName = session.fileName,
+            workbookInfo = session.workbook,
+        ).copy(fileName = session.fileName)
+        importPreview.value = preview
+        if (preview.rows.isEmpty()) {
+            error.value = "No valid customer rows found. Pick another sheet or adjust column mapping."
+        }
+    }
+
+    fun selectImportSheet(index: Int) {
+        val session = importSessionState.value ?: return
+        val sheet = session.workbook.sheets.getOrNull(index) ?: return
+        val updated = session.copy(
+            sheetIndex = index,
+            headerRowIndex = sheet.headerRowIndex,
+            mapping = sheet.detectedMapping,
+        )
+        importSessionState.value = updated
+        viewModelScope.launch {
+            loading.value = true; error.value = null
+            try { parseSession(updated) }
+            catch (e: Exception) { error.value = "Could not read sheet: ${e.message ?: "unknown error"}" }
             finally { loading.value = false }
         }
+    }
+
+    fun applyImportMapping(mapping: ExcelColumnMapping) {
+        val session = importSessionState.value ?: return
+        val updated = session.copy(mapping = mapping)
+        importSessionState.value = updated
+        viewModelScope.launch {
+            loading.value = true; error.value = null
+            try { parseSession(updated) }
+            catch (e: Exception) { error.value = "Could not apply mapping: ${e.message ?: "unknown error"}" }
+            finally { loading.value = false }
+        }
+    }
+
+    fun redetectImportColumns() {
+        val session = importSessionState.value ?: return
+        val sheet = session.workbook.sheets.getOrNull(session.sheetIndex) ?: return
+        applyImportMapping(sheet.detectedMapping)
     }
 
     fun confirmImportPreview() {
@@ -172,12 +243,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 lastReportName.value = preview.fileName
                 lastReportSavedAt.value = savedAt
                 importPreview.value = null
+                importSessionState.value = null
                 message.value = "Imported ${preview.rows.size} customers. Snapshot #$id saved."
             } catch (e: Exception) { error.value = "Import failed: ${e.message ?: "unknown error"}" }
             finally { loading.value = false }
         }
     }
-    fun dismissImportPreview() { importPreview.value = null }
+    fun dismissImportPreview() { importPreview.value = null; importSessionState.value = null }
 
     fun beginContactLink(row: CustomerRow, pickedPhoneRaw: String) {
         val normalized = Formatters.normalizePhone(pickedPhoneRaw) ?: run { error.value = "Could not read a valid phone number from contact."; return }
