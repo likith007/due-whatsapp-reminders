@@ -26,6 +26,10 @@ class AppPrefs(context: Context) {
         get() = prefs.getLong("last_backup_at", 0L)
         set(value) { prefs.edit().putLong("last_backup_at", value).apply() }
 
+    var backupReminderSnoozedUntil: Long
+        get() = prefs.getLong("backup_reminder_snoozed_until", 0L)
+        set(value) { prefs.edit().putLong("backup_reminder_snoozed_until", value).apply() }
+
     fun getHiddenForReport(reportKey: String): Set<String> {
         val raw = prefs.getString("hidden_$reportKey", null) ?: return emptySet()
         return runCatching {

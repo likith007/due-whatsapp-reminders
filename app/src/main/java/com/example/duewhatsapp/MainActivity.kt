@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
@@ -60,6 +61,7 @@ import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.UploadFile
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
@@ -314,11 +316,25 @@ fun DueAppScreen(
         state.reportRows.filter { savedNos.containsKey(it.customerNo) }
     }
     val appPrefs = remember { prefs ?: AppPrefs(context.applicationContext) }
+
+    // Show the backup reminder at most once per snooze window instead of after every saved contact.
+    fun maybeRemindForBackup() {
+        val now = System.currentTimeMillis()
+        val shouldRemind = appPrefs.numbersSavedSinceBackup >= 5 &&
+            (now - appPrefs.lastBackupAt) > 3L * 24 * 60 * 60 * 1000 &&
+            now > appPrefs.backupReminderSnoozedUntil
+        if (shouldRemind) {
+            appPrefs.backupReminderSnoozedUntil = now + 7L * 24 * 60 * 60 * 1000
+            showBackupReminder = true
+        }
+    }
     var reminderFilter by rememberSaveable { mutableStateOf(appPrefs.reminderFilter) }
     var reminderSearch by rememberSaveable { mutableStateOf("") }
     var showSearchField by rememberSaveable { mutableStateOf(false) }
     var addNumberFilter by rememberSaveable { mutableStateOf("missing") } // missing|saved|all
     var customerBalanceFilter by rememberSaveable { mutableStateOf("all") } // all|outstanding|overdue|cleared
+    var dashboardScope by rememberSaveable { mutableStateOf("all") } // all|saved|selected
+    var dashboardSelected by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     var showAbout by remember { mutableStateOf(false) }
     var showThemeDialog by remember { mutableStateOf(false) }
     var pendingImportUri by remember { mutableStateOf<Uri?>(null) }
@@ -381,7 +397,7 @@ fun DueAppScreen(
             confirmButton = { Button(onClick = { 
                 vm.confirmContactLink {
                     appPrefs.numbersSavedSinceBackup = appPrefs.numbersSavedSinceBackup + 1
-                    if (appPrefs.numbersSavedSinceBackup >= 5 && (System.currentTimeMillis() - appPrefs.lastBackupAt) > 3L * 24 * 60 * 60 * 1000) showBackupReminder = true
+                    maybeRemindForBackup()
                 }
             }) { Text("Save Number") } },
             dismissButton = { TextButton(onClick = { vm.cancelContactLink() }) { Text("Cancel") } }
@@ -395,7 +411,7 @@ fun DueAppScreen(
             onDismiss = { vm.closeManualPhone() },
             onSave = { phone -> vm.saveManualPhone(manualTarget, phone) {
                 appPrefs.numbersSavedSinceBackup = appPrefs.numbersSavedSinceBackup + 1
-                if (appPrefs.numbersSavedSinceBackup >= 5 && (System.currentTimeMillis() - appPrefs.lastBackupAt) > 3L * 24 * 60 * 60 * 1000) showBackupReminder = true
+                maybeRemindForBackup()
             } }
         )
     }
@@ -994,6 +1010,16 @@ fun DueAppScreen(
                     item {
                         DashboardScreen(
                             state = state,
+                            dashboardScope = dashboardScope,
+                            selectedNos = dashboardSelected,
+                            onScopeChange = { dashboardScope = it },
+                            onToggleSelected = { no ->
+                                val next = ArrayList(dashboardSelected)
+                                if (!next.remove(no)) next.add(no)
+                                dashboardSelected = next
+                            },
+                            onSelectAll = { nos -> dashboardSelected = ArrayList((dashboardSelected + nos).distinct()) },
+                            onClearSelected = { dashboardSelected = arrayListOf() },
                             onUpload = { excelPicker.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-excel", "*/*")) },
                             onOpenReminders = { vm.onTabChange(1) },
                             onOpenCustomers = { vm.onTabChange(2) }
@@ -1668,24 +1694,149 @@ private fun AllCustomerCard(
 }
 
 @Composable
-private fun DashboardScreen(state: UiState, onUpload: () -> Unit, onOpenReminders: () -> Unit, onOpenCustomers: () -> Unit) {
-    val rows = state.reportRows
+private fun DashboardScreen(
+    state: UiState,
+    dashboardScope: String,
+    selectedNos: List<String>,
+    onScopeChange: (String) -> Unit,
+    onToggleSelected: (String) -> Unit,
+    onSelectAll: (List<String>) -> Unit,
+    onClearSelected: () -> Unit,
+    onUpload: () -> Unit,
+    onOpenReminders: () -> Unit,
+    onOpenCustomers: () -> Unit,
+) {
+    var showPicker by remember { mutableStateOf(false) }
+    var pickerSearch by remember { mutableStateOf("") }
+    val savedNos = remember(state.savedCustomers) {
+        state.savedCustomers.filter { it.phoneNumber.isNotBlank() }.map { it.customerNo }.toSet()
+    }
+    val selectedSet = selectedNos.toSet()
+    val rows = remember(state.reportRows, dashboardScope, selectedNos, savedNos) {
+        when (dashboardScope) {
+            "saved" -> state.reportRows.filter { it.customerNo in savedNos }
+            "selected" -> state.reportRows.filter { it.customerNo in selectedSet }
+            else -> state.reportRows
+        }
+    }
+    val scopedCustomerNos = remember(rows) { rows.map { it.customerNo }.toSet() }
+    val onlyMine = dashboardScope != "all"
     val totalOutstanding = rows.sumOf { it.totalOutstandingPaise }
     val totalOverdue = rows.sumOf { it.overdue31PlusPaise }
     val overdueCustomers = rows.count { it.hasOverdue() }
     val above90Customers = rows.count { it.hasAbove90() }
-    val savedCount = state.savedCustomers.count { it.phoneNumber.isNotBlank() }
-    val paymentsTotal = state.payments.filter { it.reversedAt == null }.sumOf { it.amountPaise }
+    val savedCount = savedNos.size
+    val paymentsTotal = state.payments
+        .filter { it.reversedAt == null && (!onlyMine || it.customerNo in scopedCustomerNos) }
+        .sumOf { it.amountPaise }
     val today = java.util.Calendar.getInstance().apply { set(java.util.Calendar.HOUR_OF_DAY,0); set(java.util.Calendar.MINUTE,0); set(java.util.Calendar.SECOND,0); set(java.util.Calendar.MILLISECOND,0)}.timeInMillis
-    val remindersToday = state.reminderEvents.count { it.createdAt >= today && (it.status == "WHATSAPP_LAUNCHED" || it.status == "USER_CONFIRMED_SENT") }
+    val remindersToday = state.reminderEvents.count {
+        it.createdAt >= today &&
+            (it.status == "WHATSAPP_LAUNCHED" || it.status == "USER_CONFIRMED_SENT") &&
+            (!onlyMine || it.customerNo in scopedCustomerNos)
+    }
     val latest = state.snapshots.firstOrNull()
+    val scopeLabel = when (dashboardScope) {
+        "saved" -> "My contacts"
+        "selected" -> "${selectedNos.size} selected"
+        else -> "All customers"
+    }
+
+    if (showPicker) {
+        val matching = state.reportRows
+            .filter { row ->
+                val q = pickerSearch.trim().lowercase()
+                q.isBlank() || row.customerName.lowercase().contains(q) || row.customerNo.lowercase().contains(q)
+            }
+            .sortedWith(compareBy<CustomerRow> { it.customerName.trim().lowercase() }.thenBy { it.customerNo.lowercase() })
+        AlertDialog(
+            onDismissRequest = { showPicker = false },
+            title = { Text("Select contacts") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = pickerSearch,
+                        onValueChange = { pickerSearch = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        placeholder = { Text("Search name or code") },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) }
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = { onSelectAll(matching.map { it.customerNo }) }) { Text("Select all shown") }
+                        TextButton(onClick = onClearSelected) { Text("Clear all") }
+                    }
+                    HorizontalDivider()
+                    Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                        if (matching.isEmpty()) {
+                            Text("No matching contacts.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        matching.forEach { row ->
+                            val checked = row.customerNo in selectedSet
+                            Row(
+                                modifier = Modifier.fillMaxWidth().clickable { onToggleSelected(row.customerNo) }.padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(checked = checked, onCheckedChange = { onToggleSelected(row.customerNo) })
+                                Column(Modifier.weight(1f)) {
+                                    Text(row.customerName, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        listOf(row.customerNo, row.city, row.asmName).filter { it.isNotBlank() }.joinToString(" • "),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Text(Formatters.inrPaise(row.totalOutstandingPaise), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { Button(onClick = { showPicker = false }) { Text("Done") } },
+            dismissButton = { TextButton(onClick = { showPicker = false }) { Text("Close") } }
+        )
+    }
 
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Dashboard view", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                    listOf(
+                        "all" to "All customers",
+                        "saved" to "My contacts ($savedCount)",
+                        "selected" to "Selected (${selectedNos.size})"
+                    ).forEach { (key, label) ->
+                        val selected = dashboardScope == key
+                        Surface(
+                            onClick = { onScopeChange(key) },
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.35f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
+                        ) {
+                            Text(label, modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp), style = MaterialTheme.typography.labelMedium, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+                if (dashboardScope == "selected") {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { showPicker = true }) { Text("Choose contacts") }
+                        if (selectedNos.isNotEmpty()) TextButton(onClick = onClearSelected) { Text("Clear") }
+                    }
+                    if (selectedNos.isEmpty()) {
+                        Text("No contacts selected yet. Tap Choose contacts, or use My contacts to see only saved numbers.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                Text("Showing $scopeLabel • ${rows.size} of ${state.reportRows.size} customers", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
         Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Smart Collections", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onPrimaryContainer)
                 Text(if (latest != null) "Latest report: ${latest.fileName ?: "Report"} • ${Formatters.dateTime(latest.importedAt)}" else "No report imported yet", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                Text("Current outstanding (latest report)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                Text("Current outstanding ($scopeLabel)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
                 Text(Formatters.inrPaise(totalOutstanding), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onPrimaryContainer)
             }
         }
@@ -1715,7 +1866,7 @@ private fun DashboardScreen(state: UiState, onUpload: () -> Unit, onOpenReminder
         if (rows.isNotEmpty()) {
             Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Top overdue customers", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("Top overdue customers ($scopeLabel)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     rows.sortedByDescending { it.overdue31PlusPaise }.take(5).forEach { r ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Column(Modifier.weight(1f)) { Text(r.customerName, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium); Text(r.customerNo, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
