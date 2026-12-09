@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.duewhatsapp.data.db.ImportHistoryEntity
 import com.example.duewhatsapp.data.db.PaymentEntity
+import com.example.duewhatsapp.data.db.PromiseEntity
 import com.example.duewhatsapp.data.db.ReminderEventEntity
 import com.example.duewhatsapp.data.db.ReportSnapshotEntity
 import com.example.duewhatsapp.data.db.SavedCustomer
@@ -34,6 +35,7 @@ data class UiState(
     val payments: List<PaymentEntity> = emptyList(),
     val reminderEvents: List<ReminderEventEntity> = emptyList(),
     val importHistory: List<ImportHistoryEntity> = emptyList(),
+    val promises: List<PromiseEntity> = emptyList(),
     val isLoading: Boolean = false,
     val error: String? = null,
     val message: String? = null,
@@ -77,6 +79,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private data class Core(
         val rows: List<CustomerRow>, val saved: List<SavedCustomer>, val snapshots: List<ReportSnapshotEntity>,
         val payments: List<PaymentEntity>, val reminders: List<ReminderEventEntity>, val imports: List<ImportHistoryEntity>,
+        val promises: List<PromiseEntity>,
         val isLoading: Boolean, val error: String?, val message: String?, val lastReportName: String?, val lastReportSavedAt: Long?,
     )
     private data class Filters(
@@ -84,9 +87,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val pendingContact: PendingContactLink?, val manualPhoneTarget: CustomerRow?, val importPreview: ExcelImportPreview?
     )
 
-    private val coreA = combine(reportRows, repo.observeSaved(), repo.observeSnapshots(), repo.observePayments(), repo.observeReminderEvents(), repo.observeImportHistory()) { vals ->
+    private val coreA = combine(reportRows, repo.observeSaved(), repo.observeSnapshots(), repo.observePayments(), repo.observeReminderEvents(), repo.observeImportHistory(), repo.observePromises()) { vals ->
         @Suppress("UNCHECKED_CAST")
-        arrayOf(vals[0], vals[1], vals[2], vals[3], vals[4], vals[5])
+        arrayOf(vals[0], vals[1], vals[2], vals[3], vals[4], vals[5], vals[6])
     }
     private val coreB = combine(loading, error, message, lastReportName, lastReportSavedAt) { l,e,m,n,t -> arrayOf(l,e,m,n,t) }
     private val coreFlow = combine(coreA, coreB) { a,b ->
@@ -98,6 +101,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             payments = a[3] as List<PaymentEntity>,
             reminders = a[4] as List<ReminderEventEntity>,
             imports = a[5] as List<ImportHistoryEntity>,
+            promises = a[6] as List<PromiseEntity>,
             isLoading = b[0] as Boolean,
             error = b[1] as String?,
             message = b[2] as String?,
@@ -111,7 +115,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     val uiState: StateFlow<UiState> = combine(coreFlow, filtersFlow) { c, f ->
-        UiState(c.rows, c.saved, c.snapshots, c.payments, c.reminders, c.imports, c.isLoading, c.error, c.message, c.lastReportName, c.lastReportSavedAt,
+        UiState(c.rows, c.saved, c.snapshots, c.payments, c.reminders, c.imports, c.promises, c.isLoading, c.error, c.message, c.lastReportName, c.lastReportSavedAt,
             f.searchQuery, f.cityFilter, f.asmFilter, f.selectedTab, f.pendingContact, f.manualPhoneTarget, f.importPreview)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UiState())
 
@@ -184,9 +188,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val p = pendingContact.value ?: return
         viewModelScope.launch {
             val existing = uiState.value.savedCustomers.find { it.customerNo == p.customerNo }
+            val alreadyUsed = uiState.value.savedCustomers.any { it.customerNo != p.customerNo && it.phoneNumber == p.pickedPhone }
             repo.upsertSaved(SavedCustomer(p.customerNo, p.customerName, p.city, p.asmName, p.pickedPhone, existing?.lastSentTimestamp, existing?.followUpNote))
             pendingContact.value = null
-            message.value = "Number saved for ${p.customerName}."
+            message.value = if (alreadyUsed) "Number saved for ${p.customerName}. Note: this number is also used by another customer." else "Number saved for ${p.customerName}."
             onSaved?.invoke()
         }
     }
@@ -224,10 +229,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun addPayment(customerNo: String, customerName: String, amountPaise: Long, method: String, reference: String?, note: String?, paidAt: Long) {
         viewModelScope.launch {
             try {
+                require(amountPaise > 0) { "Amount must be greater than zero." }
                 repo.recordPayment(PaymentEntity(customerNo = customerNo, customerName = customerName, amountPaise = amountPaise, paidAt = paidAt, method = method, reference = reference, note = note))
                 message.value = "Payment saved for $customerName."
             } catch (e: Exception) { error.value = e.message ?: "Could not save payment." }
         }
+    }
+
+    fun addPromise(customerNo: String, customerName: String, amountPaise: Long, dueDate: Long, remark: String?) {
+        viewModelScope.launch {
+            try {
+                require(amountPaise > 0) { "Promise amount must be greater than zero." }
+                repo.addPromise(com.example.duewhatsapp.data.db.PromiseEntity(customerNo = customerNo, customerName = customerName, promisedAmountPaise = amountPaise, dueDate = dueDate, remark = remark))
+                message.value = "Promise saved for $customerName."
+            } catch (e: Exception) { error.value = e.message ?: "Could not save promise." }
+        }
+    }
+    fun updatePromiseStatus(id: Long, status: String, remark: String? = null) {
+        viewModelScope.launch { runCatching { repo.updatePromiseStatus(id, status, remark) }.onFailure { error.value = it.message ?: "Could not update promise." } }
     }
     fun reversePayment(id: Long, reason: String?) {
         viewModelScope.launch {
@@ -262,9 +281,28 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun importBackup(uri: Uri, onDone: ((Int) -> Unit)? = null) {
         viewModelScope.launch {
             loading.value = true; error.value = null
-            try { val count = repo.importBackup(uri); message.value = "Backup restored ($count customers)."; onDone?.invoke(count) }
-            catch (e: Exception) { error.value = "Backup import failed: ${e.message ?: "unknown error"}" }
-            finally { loading.value = false }
+            try {
+                val json = getApplication<Application>().contentResolver.openInputStream(uri)?.use { it.bufferedReader(Charsets.UTF_8).readText() }
+                    ?: error("Unable to open selected backup file.")
+                val isFull = json.contains("\"snapshots\"") || json.contains("\"payments\"") || json.contains("\"reminders\"") || json.contains("\"promises\"") || json.contains("\"allocations\"")
+                if (isFull) {
+                    val result = repo.restoreFullBackupFromText(json)
+                    reportRows.value = runCatching { repo.latestRows() }.getOrDefault(emptyList())
+                    val snap = runCatching { repo.latestSnapshot() }.getOrNull()
+                    lastReportName.value = snap?.fileName
+                    lastReportSavedAt.value = snap?.importedAt
+                    message.value = "Full backup restored (${result.customers} customers, ${result.snapshots} snapshots, ${result.payments} payments, ${result.promises} promises)."
+                    onDone?.invoke(result.customers)
+                } else {
+                    val count = repo.importCustomersFromBackupText(json)
+                    message.value = "Backup restored ($count customers)."
+                    onDone?.invoke(count)
+                }
+            } catch (e: Exception) {
+                error.value = "Backup import failed: ${e.message ?: "unknown error"}"
+            } finally {
+                loading.value = false
+            }
         }
     }
     fun clearLoadedReport() {

@@ -406,19 +406,20 @@ fun DueAppScreen(
 
     var pendingSend by remember { mutableStateOf<DueCustomer?>(null) }
     var selectedDetail by remember { mutableStateOf<DueCustomer?>(null) }
-    var pendingReminderAttemptId by remember { mutableStateOf<String?>(null) }
+    var pendingReminderAttemptId by rememberSaveable { mutableStateOf<String?>(null) }
     var showReminderConfirmFor by remember { mutableStateOf<String?>(null) }
     var showPaymentDialogFor by remember { mutableStateOf<CustomerRow?>(null) }
+    var showPromiseDialogFor by remember { mutableStateOf<CustomerRow?>(null) }
     var historyCompareA by rememberSaveable { mutableStateOf<Long?>(null) }
     var historyCompareB by rememberSaveable { mutableStateOf<Long?>(null) }
 
     // On resume: ask user to confirm if a WhatsApp launch was pending
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner, state.reminderEvents) {
         val obs = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
-                val id = pendingReminderAttemptId
-                if (id != null) { showReminderConfirmFor = id }
+                val id = pendingReminderAttemptId ?: state.reminderEvents.firstOrNull { it.status == "WHATSAPP_LAUNCHED" }?.id
+                if (id != null) { showReminderConfirmFor = id; pendingReminderAttemptId = id }
             }
         }
         lifecycleOwner.lifecycle.addObserver(obs)
@@ -469,6 +470,13 @@ fun DueAppScreen(
             showPaymentDialogFor = null
         })
     }
+    val promiseRow = showPromiseDialogFor
+    if (promiseRow != null) {
+        PromiseDialog(row = promiseRow, onDismiss = { showPromiseDialogFor = null }, onSave = { amountPaise, dueDate, remark ->
+            vm.addPromise(promiseRow.customerNo, promiseRow.customerName, amountPaise, dueDate, remark)
+            showPromiseDialogFor = null
+        })
+    }
     val pendingSendItem = pendingSend
     val detailItem = selectedDetail
     if (detailItem != null) {
@@ -517,7 +525,8 @@ fun DueAppScreen(
             },
             dismissButton = {
                 Row {
-                    TextButton(onClick = { selectedDetail = null; showPaymentDialogFor = detailItem.row }) { Text("Record payment") }
+                    TextButton(onClick = { selectedDetail = null; showPromiseDialogFor = detailItem.row }) { Text("Promise") }
+                    TextButton(onClick = { selectedDetail = null; showPaymentDialogFor = detailItem.row }) { Text("Payment") }
                     val p = detailItem.phoneNumber
                     if (!p.isNullOrBlank()) TextButton(onClick = { dialNumber(context, p) }) { Text("Call") }
                 }
@@ -1600,6 +1609,37 @@ private fun HistoryScreen(state: UiState, onExportBackup: () -> Unit, onImportBa
             OutlinedButton(onClick = onExportBackup) { Text("Backup numbers") }
             OutlinedButton(onClick = onImportBackup) { Text("Import backup") }
         }
+        if (state.snapshots.size >= 2) {
+            val latest = state.snapshots[0]
+            val prev = state.snapshots[1]
+            val delta = latest.totalOutstandingPaise - prev.totalOutstandingPaise
+            Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Latest report comparison", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("Compared: ${prev.fileName ?: "Previous"} → ${latest.fileName ?: "Latest"}", style = MaterialTheme.typography.bodySmall)
+                    Text("Previous: ${Formatters.inrPaise(prev.totalOutstandingPaise)}", style = MaterialTheme.typography.bodySmall)
+                    Text("Current: ${Formatters.inrPaise(latest.totalOutstandingPaise)}", style = MaterialTheme.typography.bodySmall)
+                    Text("Change: ${if (delta >= 0) "+" else "-"}${Formatters.inrPaise(kotlin.math.abs(delta))}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = if (delta > 0) Color(0xFFC93D39) else Color(0xFF2E8B57))
+                    Text("This compares imported report totals (not a payment record).", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Promise to pay / follow-ups", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                if (state.promises.isEmpty()) Text("No promises recorded yet.", style = MaterialTheme.typography.bodySmall)
+                state.promises.take(10).forEach { p ->
+                    val overdue = p.status == "OPEN" && p.dueDate < System.currentTimeMillis()
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column(Modifier.weight(1f)) {
+                            Text(p.customerName, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
+                            Text("${Formatters.dateOnly(p.dueDate)} • ${p.status}${if (overdue) " • OVERDUE" else ""}", style = MaterialTheme.typography.bodySmall, color = if (overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Text(Formatters.inrPaise(p.promisedAmountPaise), fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
         Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Report snapshots", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -1692,6 +1732,31 @@ private fun PaymentDialog(row: CustomerRow, onDismiss: () -> Unit, onSave: (Long
             }
         },
         confirmButton = { Button(onClick = { val p = parsed ?: return@Button; onSave(p.value, method.ifBlank { "Cash" }, reference.ifBlank { null }, note.ifBlank { null }, System.currentTimeMillis()) }, enabled = parsed != null && parsed.value > 0) { Text("Save") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+@Composable
+private fun PromiseDialog(row: CustomerRow, onDismiss: () -> Unit, onSave: (Long, Long, String?) -> Unit) {
+    var amount by rememberSaveable { mutableStateOf("") }
+    var days by rememberSaveable { mutableStateOf("3") }
+    var remark by rememberSaveable { mutableStateOf("") }
+    val parsed = runCatching { if (amount.isBlank()) null else com.example.duewhatsapp.data.money.Paise.fromRupeesString(amount) }.getOrNull()
+    val daysInt = days.toIntOrNull()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Default.History, contentDescription = null) },
+        title = { Text("Add promise / follow-up") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(row.customerName, fontWeight = FontWeight.SemiBold)
+                OutlinedTextField(value = amount, onValueChange = { amount = it }, label = { Text("Promised amount (₹)") }, singleLine = true)
+                OutlinedTextField(value = days, onValueChange = { days = it.filter { c -> c.isDigit() }.take(3) }, label = { Text("Due in days") }, singleLine = true)
+                OutlinedTextField(value = remark, onValueChange = { remark = it }, label = { Text("Remark (optional)") })
+                if (amount.isNotBlank() && parsed == null) Text("Enter a valid amount.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = { Button(onClick = { val p = parsed ?: return@Button; val d = daysInt ?: 0; val due = System.currentTimeMillis() + d.coerceAtLeast(0) * 86_400_000L; onSave(p.value, due, remark.ifBlank { null }) }, enabled = parsed != null && parsed.value > 0 && daysInt != null) { Text("Save") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
 }

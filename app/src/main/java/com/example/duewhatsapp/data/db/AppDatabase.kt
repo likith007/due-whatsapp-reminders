@@ -13,11 +13,13 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ReportSnapshotEntity::class,
         ReportRowEntity::class,
         PaymentEntity::class,
+        PaymentAllocationEntity::class,
         ReminderEventEntity::class,
         ImportHistoryEntity::class,
         MessageTemplateEntity::class,
+        PromiseEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -27,6 +29,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun reminderDao(): ReminderDao
     abstract fun importHistoryDao(): ImportHistoryDao
     abstract fun messageTemplateDao(): MessageTemplateDao
+    abstract fun promiseDao(): PromiseDao
 
     companion object {
         @Volatile private var INSTANCE: AppDatabase? = null
@@ -137,12 +140,56 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `payment_allocations` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `paymentId` INTEGER NOT NULL,
+                        `customerNo` TEXT NOT NULL,
+                        `snapshotId` INTEGER,
+                        `allocatedPaise` INTEGER NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `reversedAt` INTEGER,
+                        `reversalReason` TEXT
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_payment_allocations_paymentId` ON `payment_allocations` (`paymentId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_payment_allocations_customerNo` ON `payment_allocations` (`customerNo`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_payment_allocations_snapshotId` ON `payment_allocations` (`snapshotId`)")
+
+                // Backfill allocation rows for existing payments (best-effort, preserves audit trail).
+                db.execSQL("""
+                    INSERT INTO payment_allocations(paymentId, customerNo, snapshotId, allocatedPaise, createdAt, reversedAt, reversalReason)
+                    SELECT id, customerNo, snapshotId, allocationPaise, createdAt, reversedAt, reversalReason
+                    FROM payments WHERE allocationPaise > 0
+                """.trimIndent())
+
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS `promises` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `customerNo` TEXT NOT NULL,
+                        `customerName` TEXT NOT NULL,
+                        `promisedAmountPaise` INTEGER NOT NULL,
+                        `dueDate` INTEGER NOT NULL,
+                        `status` TEXT NOT NULL,
+                        `remark` TEXT,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_promises_customerNo` ON `promises` (`customerNo`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_promises_dueDate` ON `promises` (`dueDate`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_promises_status` ON `promises` (`status`)")
+            }
+        }
+
         fun get(context: Context): AppDatabase = INSTANCE ?: synchronized(this) {
             INSTANCE ?: Room.databaseBuilder(
                 context.applicationContext,
                 AppDatabase::class.java,
                 "due_whatsapp.db"
-            ).addMigrations(MIGRATION_1_2)
+            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3)
              .build().also { INSTANCE = it }
         }
     }
