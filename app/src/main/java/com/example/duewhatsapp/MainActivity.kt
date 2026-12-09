@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -317,6 +318,7 @@ fun DueAppScreen(
     var reminderSearch by rememberSaveable { mutableStateOf("") }
     var showSearchField by rememberSaveable { mutableStateOf(false) }
     var addNumberFilter by rememberSaveable { mutableStateOf("missing") } // missing|saved|all
+    var customerBalanceFilter by rememberSaveable { mutableStateOf("all") } // all|outstanding|overdue|cleared
     var showAbout by remember { mutableStateOf(false) }
     var showThemeDialog by remember { mutableStateOf(false) }
     var pendingImportUri by remember { mutableStateOf<Uri?>(null) }
@@ -345,10 +347,9 @@ fun DueAppScreen(
         return qOk && cityOk && asmOk
     }
 
-    val filteredAll = remember(state.reportRows, state.searchQuery) {
-        val q = state.searchQuery.trim().lowercase()
+    val filteredAll = remember(state.reportRows, state.searchQuery, state.cityFilter, state.asmFilter) {
         state.reportRows
-            .filter { q.isBlank() || it.customerName.lowercase().contains(q) || it.customerNo.lowercase().contains(q) }
+            .filter { matchesFilters(it) }
             .sortedWith(compareBy<CustomerRow> { it.customerName.trim().lowercase() }.thenBy { it.customerNo.lowercase() })
     }
 
@@ -1077,10 +1078,37 @@ fun DueAppScreen(
                                         }
                                     }
                                 }
+                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                                    FilterDropdown("City", state.cityFilter, cities, vm::onCityFilterChange, Modifier.weight(1f))
+                                    FilterDropdown("ASM", state.asmFilter, asms, vm::onAsmFilterChange, Modifier.weight(1f))
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                                    listOf(
+                                        "all" to "All balances",
+                                        "outstanding" to "Outstanding",
+                                        "overdue" to "Overdue",
+                                        "cleared" to "Cleared"
+                                    ).forEach { (key, label) ->
+                                        val selected = customerBalanceFilter == key
+                                        Surface(onClick = { customerBalanceFilter = key }, shape = RoundedCornerShape(10.dp), color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha=0.45f), border = androidx.compose.foundation.BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary.copy(alpha=0.35f) else MaterialTheme.colorScheme.outline.copy(alpha=0.15f))) {
+                                            Text(label, modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp), style = MaterialTheme.typography.labelMedium, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
-                    val addList = filteredAll.filter { row -> val has = !savedByNo[row.customerNo]?.phoneNumber.isNullOrBlank(); when (addNumberFilter) { "saved" -> has; "all" -> true; else -> !has } }
+                    val addList = filteredAll.filter { row ->
+                        val has = !savedByNo[row.customerNo]?.phoneNumber.isNullOrBlank()
+                        val numberOk = when (addNumberFilter) { "saved" -> has; "all" -> true; else -> !has }
+                        val balanceOk = when (customerBalanceFilter) {
+                            "outstanding" -> row.hasAnyOutstanding()
+                            "overdue" -> row.hasOverdue()
+                            "cleared" -> !row.hasAnyOutstanding()
+                            else -> true
+                        }
+                        numberOk && balanceOk
+                    }
                     if (!state.reportRows.isNotEmpty()) item { EmptyState("Upload Excel report first from Dashboard/Reminders.\nThen add customer mobile numbers here.") }
                     else if (addList.isEmpty()) item { EmptyState(if (addNumberFilter=="missing") "All customers in this view already have numbers." else "No customer found.") }
                     else items(addList, key = { "all_${it.customerNo}_${it.customerName}" }) { row ->
