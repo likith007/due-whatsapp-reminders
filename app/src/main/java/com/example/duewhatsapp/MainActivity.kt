@@ -116,6 +116,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.duewhatsapp.data.db.PaymentEntity
 import com.example.duewhatsapp.data.db.SavedCustomer
 import com.example.duewhatsapp.data.model.CustomerRow
 import com.example.duewhatsapp.ui.theme.DueWhatsAppTheme
@@ -234,6 +235,7 @@ fun DueAppScreen(
     val clipboard = LocalClipboardManager.current
     val snackbar = remember { SnackbarHostState() }
     val importSession by vm.importSession.collectAsStateWithLifecycle()
+    val ledger by vm.customerLedger.collectAsStateWithLifecycle()
     var pendingPickRow by remember { mutableStateOf<CustomerRow?>(null) }
     var pendingDelete by remember { mutableStateOf<CustomerRow?>(null) }
 
@@ -413,6 +415,7 @@ fun DueAppScreen(
     var pendingReminderAttemptId by rememberSaveable { mutableStateOf<String?>(null) }
     var showReminderConfirmFor by remember { mutableStateOf<String?>(null) }
     var showPaymentDialogFor by remember { mutableStateOf<CustomerRow?>(null) }
+    var reversePaymentTarget by remember { mutableStateOf<PaymentEntity?>(null) }
     var showPromiseDialogFor by remember { mutableStateOf<CustomerRow?>(null) }
     var historyCompareA by rememberSaveable { mutableStateOf<Long?>(null) }
     var historyCompareB by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -531,13 +534,44 @@ fun DueAppScreen(
             showPromiseDialogFor = null
         })
     }
+    val reverseTarget = reversePaymentTarget
+    if (reverseTarget != null) {
+        var reverseReason by rememberSaveable(reverseTarget.id) { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { reversePaymentTarget = null },
+            icon = { Icon(Icons.Default.Restore, contentDescription = null) },
+            title = { Text("Reverse payment?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("${reverseTarget.customerName} • ${Formatters.inrPaise(reverseTarget.amountPaise)}")
+                    Text("The payment is kept for audit but excluded from collected totals and balances.", style = MaterialTheme.typography.bodySmall)
+                    OutlinedTextField(
+                        value = reverseReason,
+                        onValueChange = { reverseReason = it },
+                        label = { Text("Reason (optional)") },
+                        singleLine = true
+                    )
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    vm.reversePayment(reverseTarget.id, reverseReason.ifBlank { null })
+                    vm.loadLedger(reverseTarget.customerNo)
+                    reversePaymentTarget = null
+                }) { Text("Reverse") }
+            },
+            dismissButton = { TextButton(onClick = { reversePaymentTarget = null }) { Text("Cancel") } }
+        )
+    }
     val pendingSendItem = pendingSend
     val detailItem = selectedDetail
     if (detailItem != null) {
         val r = detailItem.row
-        val custPayments = state.payments.filter { it.customerNo == r.customerNo }.take(5)
+        LaunchedEffect(r.customerNo) { vm.loadLedger(r.customerNo) }
+        val activeLedger = ledger?.takeIf { it.customerNo == r.customerNo }
+        val custPayments = activeLedger?.payments?.take(5) ?: state.payments.filter { it.customerNo == r.customerNo }.take(5)
         AlertDialog(
-            onDismissRequest = { selectedDetail = null },
+            onDismissRequest = { selectedDetail = null; vm.clearLedger() },
             icon = { Icon(Icons.Default.Info, contentDescription = null) },
             title = { Text(r.customerName, fontWeight = FontWeight.Bold) },
             text = {
@@ -555,6 +589,29 @@ fun DueAppScreen(
                     InfoLine("0-30 (Not due)", Formatters.inrPaise(r.notDue0To30Paise), valueColor = Color(0xFF1F8F5F))
                     InfoLine("Overdue 31+", Formatters.inrPaise(r.overdue31PlusPaise), valueColor = Color(0xFFD9534F))
                     InfoLine("Total Outstanding", Formatters.inrPaise(r.totalOutstandingPaise), valueColor = Color(0xFF2F6FDB))
+                    if (activeLedger != null) {
+                        HorizontalDivider()
+                        Text("Reconciliation", fontWeight = FontWeight.SemiBold)
+                        InfoLine("Billed (report)", Formatters.inrPaise(activeLedger.billedPaise))
+                        InfoLine("Collected (this report)", Formatters.inrPaise(activeLedger.collectedAgainstLatestPaise), valueColor = Color(0xFF2E8B57))
+                        InfoLine(
+                            "Balance",
+                            Formatters.inrPaise(activeLedger.balancePaise),
+                            valueColor = if (activeLedger.balancePaise > 0L) Color(0xFFC93D39) else Color(0xFF2E8B57)
+                        )
+                        if (activeLedger.balancePaise < 0L) {
+                            Text("Advance/credit balance from payments.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        val openPromises = activeLedger.promises.filter { it.status == "OPEN" }
+                        if (openPromises.isNotEmpty()) {
+                            val promised = openPromises.sumOf { it.promisedAmountPaise }
+                            val overdue = openPromises.count { it.dueDate < System.currentTimeMillis() }
+                            InfoLine(
+                                "Open promises (${openPromises.size})",
+                                Formatters.inrPaise(promised) + if (overdue > 0) " • $overdue overdue" else ""
+                            )
+                        }
+                    }
                     HorizontalDivider()
                     Text("Payment details", fontWeight = FontWeight.SemiBold)
                     Text("A/C: ${r.virtualAccountNo.ifBlank { "-" }}", style = MaterialTheme.typography.bodySmall)
@@ -568,7 +625,19 @@ fun DueAppScreen(
                         Text("Recent payments", fontWeight = FontWeight.SemiBold)
                         custPayments.forEach { pay ->
                             val rev = pay.reversedAt != null
-                            Text("${Formatters.dateOnly(pay.paidAt)} • ${Formatters.inrPaise(pay.amountPaise)} • ${pay.method}${if (rev) " (reversed)" else ""}", style = MaterialTheme.typography.bodySmall, color = if (rev) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF2E8B57))
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    "${Formatters.dateOnly(pay.paidAt)} • ${Formatters.inrPaise(pay.amountPaise)} • ${pay.method}${if (rev) " (reversed)" else ""}",
+                                    modifier = Modifier.weight(1f),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (rev) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF2E8B57)
+                                )
+                                if (!rev) {
+                                    TextButton(onClick = { reversePaymentTarget = pay }) {
+                                        Text("Reverse", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                                    }
+                                }
+                            }
                         }
                     }
                 }

@@ -11,6 +11,7 @@ import com.example.duewhatsapp.data.db.ReminderEventEntity
 import com.example.duewhatsapp.data.db.ReportSnapshotEntity
 import com.example.duewhatsapp.data.db.SavedCustomer
 import com.example.duewhatsapp.data.model.CustomerRow
+import com.example.duewhatsapp.data.repo.CustomerLedger
 import com.example.duewhatsapp.data.repo.CustomerRepository
 import com.example.duewhatsapp.util.ExcelColumnMapping
 import com.example.duewhatsapp.util.ExcelImportPreview
@@ -89,6 +90,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val importPreview = MutableStateFlow<ExcelImportPreview?>(null)
     private val importSessionState = MutableStateFlow<ImportSession?>(null)
     val importSession: StateFlow<ImportSession?> = importSessionState
+    private val customerLedgerState = MutableStateFlow<CustomerLedger?>(null)
+    val customerLedger: StateFlow<CustomerLedger?> = customerLedgerState
 
     private data class Core(
         val rows: List<CustomerRow>, val saved: List<SavedCustomer>, val snapshots: List<ReportSnapshotEntity>,
@@ -320,6 +323,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun updatePromiseStatus(id: Long, status: String, remark: String? = null) {
         viewModelScope.launch { runCatching { repo.updatePromiseStatus(id, status, remark) }.onFailure { error.value = it.message ?: "Could not update promise." } }
     }
+    fun loadLedger(customerNo: String) {
+        viewModelScope.launch {
+            runCatching { repo.customerLedger(customerNo) }.onSuccess { customerLedgerState.value = it }
+        }
+    }
+
+    fun clearLedger() { customerLedgerState.value = null }
+
     fun reversePayment(id: Long, reason: String?) {
         viewModelScope.launch {
             runCatching { repo.reversePayment(id, reason) }

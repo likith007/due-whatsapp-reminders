@@ -139,6 +139,28 @@ class CustomerRepository(context: Context) {
     }
     suspend fun paymentsForCustomer(customerNo: String): List<PaymentEntity> = withContext(Dispatchers.IO) { paymentDao.listForCustomer(customerNo) }
 
+    /**
+     * Allocation-aware reconciliation for one customer against the latest report.
+     * Balance = latest billed - payments allocated to that snapshot (not reversed).
+     */
+    suspend fun customerLedger(customerNo: String): CustomerLedger = withContext(Dispatchers.IO) {
+        val latest = reportDao.latestSnapshot()
+        val billed = latest?.let { reportDao.rowForCustomer(it.id, customerNo)?.totalOutstandingPaise } ?: 0L
+        val collectedLatest = if (latest != null) {
+            paymentDao.allocationsForCustomerSnapshot(customerNo, latest.id).sumOf { it.allocatedPaise }
+        } else 0L
+        val totalCollected = paymentDao.activeAllocationsForCustomer(customerNo).sumOf { it.allocatedPaise }
+        CustomerLedger(
+            customerNo = customerNo,
+            billedPaise = billed,
+            collectedAgainstLatestPaise = collectedLatest,
+            totalCollectedPaise = totalCollected,
+            balancePaise = billed - collectedLatest,
+            payments = paymentDao.listForCustomer(customerNo),
+            promises = promiseDao.listForCustomer(customerNo),
+        )
+    }
+
     suspend fun saveReminderEvent(event: ReminderEventEntity) = withContext(Dispatchers.IO) { reminderDao.upsert(event) }
     suspend fun updateReminderStatus(id: String, status: String, note: String? = null) = withContext(Dispatchers.IO) {
         reminderDao.updateStatus(id, status, System.currentTimeMillis(), note)
@@ -290,6 +312,16 @@ class CustomerRepository(context: Context) {
 }
 
 data class RestoreResult(val customers: Int, val snapshots: Int, val payments: Int, val reminders: Int, val promises: Int)
+
+data class CustomerLedger(
+    val customerNo: String,
+    val billedPaise: Long,
+    val collectedAgainstLatestPaise: Long,
+    val totalCollectedPaise: Long,
+    val balancePaise: Long,
+    val payments: List<PaymentEntity> = emptyList(),
+    val promises: List<PromiseEntity> = emptyList(),
+)
 
 data class SnapshotComparison(
     val older: ReportSnapshotEntity,

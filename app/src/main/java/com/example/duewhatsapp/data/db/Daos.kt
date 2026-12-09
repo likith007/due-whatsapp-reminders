@@ -69,6 +69,10 @@ interface PaymentDao {
     suspend fun listForCustomer(customerNo: String): List<PaymentEntity>
     @Query("SELECT * FROM payment_allocations WHERE paymentId = :paymentId ORDER BY id DESC")
     suspend fun allocationsForPayment(paymentId: Long): List<PaymentAllocationEntity>
+    @Query("SELECT * FROM payment_allocations WHERE customerNo = :customerNo AND snapshotId = :snapshotId AND reversedAt IS NULL")
+    suspend fun allocationsForCustomerSnapshot(customerNo: String, snapshotId: Long): List<PaymentAllocationEntity>
+    @Query("SELECT * FROM payment_allocations WHERE customerNo = :customerNo AND reversedAt IS NULL")
+    suspend fun activeAllocationsForCustomer(customerNo: String): List<PaymentAllocationEntity>
     @Query("SELECT * FROM payment_allocations ORDER BY id DESC")
     suspend fun listAllocations(): List<PaymentAllocationEntity>
     @Query("SELECT * FROM payments WHERE id = :id LIMIT 1")
@@ -131,6 +135,8 @@ interface PromiseDao {
     suspend fun listAll(): List<PromiseEntity>
     @Query("SELECT * FROM promises WHERE customerNo = :customerNo ORDER BY dueDate DESC, createdAt DESC")
     fun observeForCustomer(customerNo: String): Flow<List<PromiseEntity>>
+    @Query("SELECT * FROM promises WHERE customerNo = :customerNo ORDER BY dueDate DESC, createdAt DESC")
+    suspend fun listForCustomer(customerNo: String): List<PromiseEntity>
     @Query("UPDATE promises SET status=:status, updatedAt=:updatedAt, remark=:remark WHERE id=:id")
     suspend fun updateStatus(id: Long, status: String, updatedAt: Long, remark: String?)
 }
