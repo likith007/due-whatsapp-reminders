@@ -329,6 +329,9 @@ fun DueAppScreen(
         }
     }
     var reminderFilter by rememberSaveable { mutableStateOf(appPrefs.reminderFilter) }
+    var reminderSort by rememberSaveable { mutableStateOf(appPrefs.reminderSort) }
+    var reminderCooldownDays by rememberSaveable { mutableStateOf(appPrefs.reminderCooldownDays.toString()) }
+    var reminderHideCooldown by rememberSaveable { mutableStateOf(appPrefs.reminderHideCooldown) }
     var reminderSearch by rememberSaveable { mutableStateOf("") }
     var showSearchField by rememberSaveable { mutableStateOf(false) }
     var addNumberFilter by rememberSaveable { mutableStateOf("missing") } // missing|saved|all
@@ -975,16 +978,31 @@ fun DueAppScreen(
                 )
         ) {
         val activeReminderItems = reminderItems
+        val cooldownDays = reminderCooldownDays.toIntOrNull()?.coerceIn(0, 365) ?: 0
+        val cooldownMs = cooldownDays * 24L * 60L * 60L * 1000L
+        val nowMs = System.currentTimeMillis()
+        val inCooldown: (DueCustomer) -> Boolean = { item ->
+            cooldownDays > 0 && item.saved?.lastSentTimestamp?.let { nowMs - it < cooldownMs } == true
+        }
         val baseByPeriod = when (reminderFilter) {
             "above_90" -> activeReminderItems.filter { it.row.hasAbove90() }
             "not_due_0_30" -> activeReminderItems.filter { it.row.notDue0To30Paise > 0L && !it.row.hasOverdue() }
             "overdue_31_plus" -> activeReminderItems.filter { it.row.hasOverdue() }
             else -> activeReminderItems
         }
-        val filteredReminders = baseByPeriod.filter { item ->
+        val baseAfterCooldown = if (reminderHideCooldown) baseByPeriod.filterNot(inCooldown) else baseByPeriod
+        val filteredReminders = baseAfterCooldown.filter { item ->
             val q = reminderSearch.trim().lowercase()
             q.isBlank() || item.row.customerName.lowercase().contains(q) || item.row.customerNo.lowercase().contains(q)
+        }.let { list ->
+            when (reminderSort) {
+                "amount" -> list.sortedWith(compareByDescending<DueCustomer> { it.row.totalOutstandingPaise }.thenBy { it.row.customerName.lowercase() })
+                "overdue" -> list.sortedWith(compareByDescending<DueCustomer> { it.row.overdue31PlusPaise }.thenByDescending { it.row.dueAbove90Paise }.thenBy { it.row.customerName.lowercase() })
+                "last_sent" -> list.sortedWith(compareBy<DueCustomer> { it.saved?.lastSentTimestamp ?: Long.MAX_VALUE }.thenByDescending { it.row.totalOutstandingPaise })
+                else -> list.sortedWith(compareBy<DueCustomer> { it.row.customerName.trim().lowercase() }.thenBy { it.row.customerNo.lowercase() })
+            }
         }
+        val cooldownCount = baseByPeriod.count(inCooldown)
         val selectedTotalNotDue = filteredReminders.sumOf { it.row.notDue0To30Paise }
         val selectedTotalOverdue = filteredReminders.sumOf { it.row.overdue31PlusPaise }
         val selectedTotalOutstanding = filteredReminders.sumOf { it.row.totalOutstandingPaise }
@@ -1030,28 +1048,35 @@ fun DueAppScreen(
                     item {
                         SummaryTiles(selectedTotalNotDue, selectedTotalOverdue, selectedTotalOutstanding, selectedSentToday, filteredReminders.size)
                     }
-                    item {
-                        Column {
-                            Button(
-                                onClick = { excelPicker.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-excel", "*/*")) },
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).height(52.dp),
-                                shape = RoundedCornerShape(14.dp)
-                            ) {
-                                Icon(Icons.Default.UploadFile, contentDescription = null); Spacer(Modifier.width(8.dp))
-                                Text(if (state.reportRows.isEmpty()) "Upload Excel" else "Upload New Excel")
+                    if (state.reportRows.isEmpty()) {
+                        item {
+                            Column {
+                                Button(
+                                    onClick = { excelPicker.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-excel", "*/*")) },
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).height(52.dp),
+                                    shape = RoundedCornerShape(14.dp)
+                                ) {
+                                    Icon(Icons.Default.UploadFile, contentDescription = null); Spacer(Modifier.width(8.dp))
+                                    Text("Upload Excel")
+                                }
+                                Text("Use template format or a report with clear headers. You can map columns during import.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp))
                             }
-                            if (state.reportRows.isEmpty()) Text("Use same format as template. Wrong format? Download template from menu.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp))
                         }
                     }
                     item {
                         var expanded by remember { mutableStateOf(false) }
+                        var sortExpanded by remember { mutableStateOf(false) }
+                        var cooldownExpanded by remember { mutableStateOf(false) }
                         val options = listOf(
                             "total" to "Total Outstanding (All days) ($countTotal)",
                             "overdue_31_plus" to "Overdue (31+ days) ($countOverdue)",
                             "above_90" to "Above 90 days (Urgent) ($countAbove90)",
                             "not_due_0_30" to "0-30 days (Not due yet) ($countNotDue)"
                         )
+                        val sortOptions = listOf("name" to "Name", "amount" to "Highest amount", "overdue" to "Most overdue", "last_sent" to "Oldest reminder first")
                         val selectedLabel = options.firstOrNull { it.first == reminderFilter }?.second ?: options.first().second
+                        val sortLabel = sortOptions.firstOrNull { it.first == reminderSort }?.second ?: "Name"
+                        val cooldownLabel = when (cooldownDays) { 0 -> "No cooldown"; 1 -> "1 day"; else -> "$cooldownDays days" }
                         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = !expanded }, modifier = Modifier.weight(1f)) {
@@ -1062,6 +1087,36 @@ fun DueAppScreen(
                                 }
                                 Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.tertiary, shadowElevation = 2.dp) {
                                     IconButton(onClick = { showSearchField = !showSearchField; if (!showSearchField) reminderSearch = "" }) { Icon(Icons.Default.Search, contentDescription = "Search", tint = MaterialTheme.colorScheme.onTertiary) }
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                                ExposedDropdownMenuBox(expanded = sortExpanded, onExpandedChange = { sortExpanded = !sortExpanded }, modifier = Modifier.weight(1f)) {
+                                    OutlinedTextField(value = sortLabel, onValueChange = {}, readOnly = true, label = { Text("Sort by") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = sortExpanded) }, modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(14.dp))
+                                    DropdownMenu(expanded = sortExpanded, onDismissRequest = { sortExpanded = false }) {
+                                        sortOptions.forEach { (key, label) -> DropdownMenuItem(text = { Text(label) }, onClick = { reminderSort = key; appPrefs.reminderSort = key; sortExpanded = false }) }
+                                    }
+                                }
+                                ExposedDropdownMenuBox(expanded = cooldownExpanded, onExpandedChange = { cooldownExpanded = !cooldownExpanded }, modifier = Modifier.weight(1f)) {
+                                    OutlinedTextField(value = cooldownLabel, onValueChange = {}, readOnly = true, label = { Text("Reminder cooldown") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = cooldownExpanded) }, modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(14.dp))
+                                    DropdownMenu(expanded = cooldownExpanded, onDismissRequest = { cooldownExpanded = false }) {
+                                        listOf(0, 1, 3, 7, 14).forEach { d ->
+                                            val label = when (d) { 0 -> "No cooldown"; 1 -> "1 day"; else -> "$d days" }
+                                            DropdownMenuItem(text = { Text(label) }, onClick = { reminderCooldownDays = d.toString(); appPrefs.reminderCooldownDays = d; cooldownExpanded = false })
+                                        }
+                                    }
+                                }
+                            }
+                            if (cooldownDays > 0) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(
+                                        if (reminderHideCooldown) "Hiding $cooldownCount recently messaged" else "$cooldownCount customers messaged in last $cooldownDays day(s)",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    TextButton(onClick = { reminderHideCooldown = !reminderHideCooldown; appPrefs.reminderHideCooldown = reminderHideCooldown }) {
+                                        Text(if (reminderHideCooldown) "Show them" else "Hide them")
+                                    }
                                 }
                             }
                             if (showSearchField) {
@@ -1143,7 +1198,7 @@ fun DueAppScreen(
                     }
                 }
                 3 -> { // History
-                    item { HistoryScreen(state = state, onExportBackup = { exportBackupNow("duesy_backup_${SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())}.json") }, onImportBackup = { importBackupLauncher.launch(arrayOf("application/json","text/*","*/*")) }) }
+                    item { HistoryScreen(state = state, onUpdatePromiseStatus = { id, status -> vm.updatePromiseStatus(id, status) }) }
                 }
                 4 -> { // Settings
                     item { SettingsScreen(state = state, onTheme = { showThemeDialog = true }, onExport = { exportBackupNow("duesy_backup_${SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())}.json") }, onExportFull = { exportFullBackupLauncher.launch("duesy_full_backup_${SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())}.json") }, onImport = { importBackupLauncher.launch(arrayOf("application/json","text/*","*/*")) }, onTemplate = { downloadTemplateLauncher.launch("DueReminders_Excel_Template.xlsx") }, onCheckUpdate = { checkUpdates(manual = true) }, onAbout = { showAbout = true }, onInstructions = { showInstructions = true }, onClearReport = { showClearReportConfirm = true }, onSendLog = { showSendLog = true }) }
@@ -1708,15 +1763,24 @@ private fun DashboardScreen(
 ) {
     var showPicker by remember { mutableStateOf(false) }
     var pickerSearch by remember { mutableStateOf("") }
+    var balanceFilter by rememberSaveable { mutableStateOf("all") } // all|outstanding|overdue|above90
     val savedNos = remember(state.savedCustomers) {
         state.savedCustomers.filter { it.phoneNumber.isNotBlank() }.map { it.customerNo }.toSet()
     }
     val selectedSet = selectedNos.toSet()
-    val rows = remember(state.reportRows, dashboardScope, selectedNos, savedNos) {
+    val scopedRows = remember(state.reportRows, dashboardScope, selectedNos, savedNos) {
         when (dashboardScope) {
             "saved" -> state.reportRows.filter { it.customerNo in savedNos }
             "selected" -> state.reportRows.filter { it.customerNo in selectedSet }
             else -> state.reportRows
+        }
+    }
+    val rows = remember(scopedRows, balanceFilter) {
+        when (balanceFilter) {
+            "outstanding" -> scopedRows.filter { it.hasAnyOutstanding() }
+            "overdue" -> scopedRows.filter { it.hasOverdue() }
+            "above90" -> scopedRows.filter { it.hasAbove90() }
+            else -> scopedRows
         }
     }
     val scopedCustomerNos = remember(rows) { rows.map { it.customerNo }.toSet() }
@@ -1829,6 +1893,14 @@ private fun DashboardScreen(
                         Text("No contacts selected yet. Tap Choose contacts, or use My contacts to see only saved numbers.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                    listOf("all" to "All due", "outstanding" to "Outstanding", "overdue" to "Overdue 31+", "above90" to "90+ urgent").forEach { (key, label) ->
+                        val selected = balanceFilter == key
+                        Surface(onClick = { balanceFilter = key }, shape = RoundedCornerShape(10.dp), color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha=0.45f), border = androidx.compose.foundation.BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.secondary.copy(alpha=0.35f) else MaterialTheme.colorScheme.outline.copy(alpha=0.15f))) {
+                            Text(label, modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp), style = MaterialTheme.typography.labelMedium, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
+                        }
+                    }
+                }
                 Text("Showing $scopeLabel • ${rows.size} of ${state.reportRows.size} customers", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -1856,10 +1928,6 @@ private fun DashboardScreen(
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Quick actions", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Button(onClick = onUpload, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) { Icon(Icons.Default.UploadFile,null); Spacer(Modifier.width(8.dp)); Text("Import Excel report") }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = onOpenReminders, modifier = Modifier.weight(1f)) { Text("Reminders") }
-                    OutlinedButton(onClick = onOpenCustomers, modifier = Modifier.weight(1f)) { Text("Customers") }
-                }
                 Text("Saved numbers: $savedCount • Snapshots: ${state.snapshots.size} • Payments: ${state.payments.size}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -1880,13 +1948,21 @@ private fun DashboardScreen(
 }
 
 @Composable
-private fun HistoryScreen(state: UiState, onExportBackup: () -> Unit, onImportBackup: () -> Unit) {
+private fun HistoryScreen(state: UiState, onUpdatePromiseStatus: (Long, String) -> Unit) {
+    var promiseFilter by rememberSaveable { mutableStateOf("open") } // open|overdue|all
+    val now = System.currentTimeMillis()
+    val todayStart = java.util.Calendar.getInstance().apply { set(java.util.Calendar.HOUR_OF_DAY,0); set(java.util.Calendar.MINUTE,0); set(java.util.Calendar.SECOND,0); set(java.util.Calendar.MILLISECOND,0)}.timeInMillis
+    val tomorrowStart = todayStart + 24L * 60L * 60L * 1000L
+    val promises = when (promiseFilter) {
+        "overdue" -> state.promises.filter { it.status == "OPEN" && it.dueDate < now }
+        "all" -> state.promises
+        else -> state.promises.filter { it.status == "OPEN" }
+    }
+    val dueTodayCount = state.promises.count { it.status == "OPEN" && it.dueDate in todayStart until tomorrowStart }
+    val overdueCount = state.promises.count { it.status == "OPEN" && it.dueDate < now }
+
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("History", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = onExportBackup) { Text("Backup numbers") }
-            OutlinedButton(onClick = onImportBackup) { Text("Import backup") }
-        }
         if (state.snapshots.size >= 2) {
             val latest = state.snapshots[0]
             val prev = state.snapshots[1]
@@ -1904,16 +1980,35 @@ private fun HistoryScreen(state: UiState, onExportBackup: () -> Unit, onImportBa
         }
         Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Promise to pay / follow-ups", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                if (state.promises.isEmpty()) Text("No promises recorded yet.", style = MaterialTheme.typography.bodySmall)
-                state.promises.take(10).forEach { p ->
-                    val overdue = p.status == "OPEN" && p.dueDate < System.currentTimeMillis()
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Promise to pay / follow-ups", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    Text("$overdueCount overdue • $dueTodayCount today", style = MaterialTheme.typography.labelSmall, color = if (overdueCount > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("open" to "Open", "overdue" to "Overdue", "all" to "All").forEach { (key, label) ->
+                        val selected = promiseFilter == key
+                        Surface(onClick = { promiseFilter = key }, shape = RoundedCornerShape(10.dp), color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha=0.45f), border = androidx.compose.foundation.BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary.copy(alpha=0.35f) else MaterialTheme.colorScheme.outline.copy(alpha=0.15f))) {
+                            Text(label, modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp), style = MaterialTheme.typography.labelMedium, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
+                        }
+                    }
+                }
+                if (promises.isEmpty()) Text("No promises in this view.", style = MaterialTheme.typography.bodySmall)
+                promises.take(15).forEach { p ->
+                    val overdue = p.status == "OPEN" && p.dueDate < now
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(p.customerName, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
                             Text("${Formatters.dateOnly(p.dueDate)} • ${p.status}${if (overdue) " • OVERDUE" else ""}", style = MaterialTheme.typography.bodySmall, color = if (overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Text(Formatters.inrPaise(p.promisedAmountPaise), fontWeight = FontWeight.Bold)
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(Formatters.inrPaise(p.promisedAmountPaise), fontWeight = FontWeight.Bold)
+                            if (p.status == "OPEN") {
+                                Row {
+                                    TextButton(onClick = { onUpdatePromiseStatus(p.id, "KEPT") }) { Text("Kept", style = MaterialTheme.typography.labelSmall) }
+                                    TextButton(onClick = { onUpdatePromiseStatus(p.id, "BROKEN") }) { Text("Broken", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error) }
+                                }
+                            }
+                        }
                     }
                 }
             }
