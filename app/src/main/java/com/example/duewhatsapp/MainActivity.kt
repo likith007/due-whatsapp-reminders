@@ -473,6 +473,7 @@ fun DueAppScreen(
     val detailItem = selectedDetail
     if (detailItem != null) {
         val r = detailItem.row
+        val custPayments = state.payments.filter { it.customerNo == r.customerNo }.take(5)
         AlertDialog(
             onDismissRequest = { selectedDetail = null },
             icon = { Icon(Icons.Default.Info, contentDescription = null) },
@@ -500,6 +501,14 @@ fun DueAppScreen(
                     Text("Bank: ${r.bankName.ifBlank { "-" }}", style = MaterialTheme.typography.bodySmall)
                     val p = detailItem.phoneNumber
                     if (!p.isNullOrBlank()) Text("Mobile: ${Formatters.displayPhone(p)}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                    if (custPayments.isNotEmpty()) {
+                        HorizontalDivider()
+                        Text("Recent payments", fontWeight = FontWeight.SemiBold)
+                        custPayments.forEach { pay ->
+                            val rev = pay.reversedAt != null
+                            Text("${Formatters.dateOnly(pay.paidAt)} • ${Formatters.inrPaise(pay.amountPaise)} • ${pay.method}${if (rev) " (reversed)" else ""}", style = MaterialTheme.typography.bodySmall, color = if (rev) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF2E8B57))
+                        }
+                    }
                 }
             },
             confirmButton = {
