@@ -807,7 +807,11 @@ fun DueAppScreen(
             icon = { Icon(Icons.Default.FileDownload, contentDescription = null) },
             title = { Text("Backup reminder") },
             text = { Text("You have saved new numbers. Backup your numbers so you don't lose them.") },
-            confirmButton = { Button(onClick = { showBackupReminder = false; exportBackupNow("due_whatsapp_backup_${SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())}.json") }) { Text("Backup now") } },
+            confirmButton = { Button(onClick = {
+                showBackupReminder = false
+                appPrefs.backupReminderSnoozedUntil = System.currentTimeMillis() + 30L * 24 * 60 * 60 * 1000
+                exportBackupNow("due_whatsapp_backup_${SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())}.json")
+            }) { Text("Backup now") } },
             dismissButton = { TextButton(onClick = { showBackupReminder = false }) { Text("Later") } }
         )
     }
@@ -879,10 +883,10 @@ fun DueAppScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("1. Download the Excel template and fill customer dues (same column format).")
-                    Text("2. Upload the .xlsx file in Reminders tab (or Share/Open Excel to this app).")
-                    Text("3. Go to Add Numbers tab and save mobile numbers once.")
-                    Text("4. In Reminders tab, pick list (Total/Overdue/90+/0-30), then send WhatsApp reminder.")
-                    Text("5. Use Backup Numbers / Import Backup from menu. Use Clear Report if you loaded wrong file.")
+                    Text("2. Import the .xlsx report (Dashboard/Reminders). Review sheet mapping before import.")
+                    Text("3. In Customers tab, save mobile numbers once (contact picker or manual).")
+                    Text("4. In Reminders tab, filter/sort, set cooldown if needed, then send WhatsApp reminders.")
+                    Text("5. Use Settings → Export full backup regularly. Restore backup supports full or numbers-only JSON.")
                     Text("Note: App opens WhatsApp with prefilled message; you press Send in WhatsApp.")
                 }
             },

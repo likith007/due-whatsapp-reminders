@@ -21,10 +21,10 @@ Duesy is an Android app for small business collections. It imports an Excel dues
 - Import `.xlsx` dues reports (any sheet, auto/manual column mapping).
 - Deduplicate by customer code and merge duplicate rows safely.
 - Save customer mobile numbers once (manual or contact picker, no `READ_CONTACTS` permission).
-- WhatsApp reminder with prefilled message (you press Send in WhatsApp).
-- Filters for Total / Overdue 31+ / Above 90 / 0-30 (not due).
+- WhatsApp reminder with prefilled message (you press Send in WhatsApp), with sort and reminder cooldown.
+- Dashboard/Reminders filters (scope, due buckets, sort, cooldown) for focused follow-up.
 - Local backup/import of saved numbers; full backup export/restore JSON.
-- Light/dark themes (Green/Blue/High Contrast).
+- Themes: System default (Auto), Green, Blue, Dark, High Contrast.
 - Auto-update check via GitHub Releases (Settings → Check for update).
 
 ## Privacy
