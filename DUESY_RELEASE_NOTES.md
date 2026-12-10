@@ -9,9 +9,9 @@
 ## Verification
 - `./gradlew :app:testDebugUnitTest :app:assembleRelease :app:bundleRelease` (see `DUESY_TEST_REPORT.md` for actual run details).
 
-## Artifacts (local)
-- APK: `app/build/outputs/apk/release/app-release.apk` (copy to `/storage/emulated/0/Apk/Duesy-v2.4.0-release.apk` when built)
-- AAB: `app/build/outputs/bundle/release/app-release.aab`
+## Artifacts (v2.4.0, signed)
+- APK: `Duesy-v2.4.0-release.apk` (SHA256: `3038276b0a4aae61ce239330ee70b01a3f1785c3572fd1cb900fc7c97ad41b83`)
+- AAB: `Duesy-v2.4.0-release.aab` (SHA256: `6cee6456e9f7230bff7af1b1fbda8e190f56f916dc1045eb40bf51689e2bdc2b`)
 
 ## Notes
 - Package ID unchanged: `in.likith007.duereminders`.
