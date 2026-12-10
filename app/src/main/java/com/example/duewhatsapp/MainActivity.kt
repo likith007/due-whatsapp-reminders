@@ -48,6 +48,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AddLink
+import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Clear
@@ -228,6 +229,60 @@ class MainActivity : ComponentActivity() {
 }
 
 
+
+private data class FilterPreset(
+    val id: String,
+    val name: String,
+    val tab: Int, // 0 dashboard, 1 reminders
+    val dashboardScope: String = "all",
+    val dashboardDue: String = "all",
+    val reminderPeriod: String = "total",
+    val reminderSort: String = "name",
+    val reminderCooldownDays: Int = 0,
+    val reminderHideCooldown: Boolean = false,
+    val city: String = "All Cities",
+    val asm: String = "All ASMs",
+    val query: String = "",
+)
+
+private fun encodePresets(presets: List<FilterPreset>): String {
+    val arr = org.json.JSONArray()
+    presets.forEach { p ->
+        arr.put(org.json.JSONObject().apply {
+            put("id", p.id); put("name", p.name); put("tab", p.tab)
+            put("dashboardScope", p.dashboardScope); put("dashboardDue", p.dashboardDue)
+            put("reminderPeriod", p.reminderPeriod); put("reminderSort", p.reminderSort)
+            put("reminderCooldownDays", p.reminderCooldownDays); put("reminderHideCooldown", p.reminderHideCooldown)
+            put("city", p.city); put("asm", p.asm); put("query", p.query)
+        })
+    }
+    return arr.toString()
+}
+
+private fun decodePresets(raw: String): List<FilterPreset> = runCatching {
+    val arr = org.json.JSONArray(raw)
+    buildList {
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val name = o.optString("name").trim()
+            if (name.isBlank()) continue
+            add(FilterPreset(
+                id = o.optString("id").ifBlank { java.util.UUID.randomUUID().toString() },
+                name = name,
+                tab = o.optInt("tab", 0),
+                dashboardScope = o.optString("dashboardScope", "all"),
+                dashboardDue = o.optString("dashboardDue", "all"),
+                reminderPeriod = o.optString("reminderPeriod", "total"),
+                reminderSort = o.optString("reminderSort", "name"),
+                reminderCooldownDays = o.optInt("reminderCooldownDays", 0),
+                reminderHideCooldown = o.optBoolean("reminderHideCooldown", false),
+                city = o.optString("city", "All Cities"),
+                asm = o.optString("asm", "All ASMs"),
+                query = o.optString("query", ""),
+            ))
+        }
+    }
+}.getOrDefault(emptyList())
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DueAppScreen(
@@ -340,7 +395,11 @@ fun DueAppScreen(
     var addNumberFilter by rememberSaveable { mutableStateOf("missing") } // missing|saved|all
     var customerBalanceFilter by rememberSaveable { mutableStateOf("all") } // all|outstanding|overdue|cleared
     var dashboardScope by rememberSaveable { mutableStateOf("all") } // all|saved|selected
-    var dashboardSelected by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    var dashboardDueFilter by rememberSaveable { mutableStateOf("all") } // all|outstanding|overdue|above90
+    var dashboardSelected by rememberSaveable { mutableStateOf(listOf<String>()) }
+    var filterPresets by remember { mutableStateOf(decodePresets(appPrefs.filterPresetsJson)) }
+    var showSavePresetDialog by remember { mutableStateOf(false) }
+    var presetNameDraft by rememberSaveable { mutableStateOf("") }
     var showAbout by remember { mutableStateOf(false) }
     var showThemeDialog by remember { mutableStateOf(false) }
     var pendingImportUri by remember { mutableStateOf<Uri?>(null) }
@@ -844,6 +903,45 @@ fun DueAppScreen(
         )
     }
 
+    if (showSavePresetDialog) {
+        val tab = state.selectedTab
+        AlertDialog(
+            onDismissRequest = { showSavePresetDialog = false },
+            icon = { Icon(Icons.Default.BookmarkAdd, contentDescription = null) },
+            title = { Text("Save current view") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(if (tab == 1) "Save current reminder filters as a quick view." else "Save current dashboard filters as a quick view.", style = MaterialTheme.typography.bodySmall)
+                    OutlinedTextField(value = presetNameDraft, onValueChange = { presetNameDraft = it }, label = { Text("View name") }, singleLine = true)
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val name = presetNameDraft.trim().ifBlank { if (tab == 1) "My reminder view" else "My dashboard view" }
+                    val preset = FilterPreset(
+                        id = java.util.UUID.randomUUID().toString(),
+                        name = name,
+                        tab = if (tab == 1) 1 else 0,
+                        dashboardScope = dashboardScope,
+                        dashboardDue = dashboardDueFilter,
+                        reminderPeriod = reminderFilter,
+                        reminderSort = reminderSort,
+                        reminderCooldownDays = reminderCooldownDays.toIntOrNull() ?: 0,
+                        reminderHideCooldown = reminderHideCooldown,
+                        city = state.cityFilter,
+                        asm = state.asmFilter,
+                        query = if (tab == 1) reminderSearch else state.searchQuery,
+                    )
+                    val next = (filterPresets.filterNot { it.name.equals(name, true) && it.tab == preset.tab } + preset).takeLast(12)
+                    filterPresets = next
+                    appPrefs.filterPresetsJson = encodePresets(next)
+                    showSavePresetDialog = false
+                }) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { showSavePresetDialog = false }) { Text("Cancel") } }
+        )
+    }
+
     if (showAbout) {
         AlertDialog(
             onDismissRequest = { showAbout = false },
@@ -1015,17 +1113,30 @@ fun DueAppScreen(
                             state = state,
                             dashboardScope = dashboardScope,
                             selectedNos = dashboardSelected,
+                            balanceFilter = dashboardDueFilter,
+                            presets = filterPresets.filter { it.tab == 0 },
                             onScopeChange = { dashboardScope = it },
+                            onBalanceFilterChange = { dashboardDueFilter = it },
                             onToggleSelected = { no ->
-                                val next = ArrayList(dashboardSelected)
+                                val next = dashboardSelected.toMutableList()
                                 if (!next.remove(no)) next.add(no)
                                 dashboardSelected = next
                             },
-                            onSelectAll = { nos -> dashboardSelected = ArrayList((dashboardSelected + nos).distinct()) },
-                            onClearSelected = { dashboardSelected = arrayListOf() },
+                            onSelectAll = { nos -> dashboardSelected = (dashboardSelected + nos).distinct() },
+                            onClearSelected = { dashboardSelected = emptyList() },
                             onUpload = { excelPicker.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-excel", "*/*")) },
                             onOpenReminders = { vm.onTabChange(1) },
-                            onOpenCustomers = { vm.onTabChange(2) }
+                            onOpenCustomers = { vm.onTabChange(2) },
+                            onOpenHistory = { vm.onTabChange(3) },
+                            onApplyPreset = { p ->
+                                dashboardScope = p.dashboardScope
+                                dashboardDueFilter = p.dashboardDue
+                                vm.onSearchQueryChange(p.query)
+                                vm.onCityFilterChange(p.city)
+                                vm.onAsmFilterChange(p.asm)
+                            },
+                            onSavePreset = { presetNameDraft = ""; showSavePresetDialog = true; vm.onTabChange(0) },
+                            onDeletePreset = { id -> filterPresets = filterPresets.filterNot { it.id == id }.also { appPrefs.filterPresetsJson = encodePresets(it) } }
                         )
                     }
                 }
@@ -1106,6 +1217,34 @@ fun DueAppScreen(
                             }
                             if (showSearchField) {
                                 OutlinedTextField(value = reminderSearch, onValueChange = { reminderSearch = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(14.dp), placeholder = { Text("Search name / code") }, leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) }, trailingIcon = { if (reminderSearch.isNotBlank()) IconButton(onClick = { reminderSearch = "" }) { Icon(Icons.Default.Clear, contentDescription = "Clear") } else IconButton(onClick = { showSearchField = false; reminderSearch = "" }) { Icon(Icons.Default.Close, contentDescription = "Close") } })
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("Saved views", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                                TextButton(onClick = { presetNameDraft = ""; showSavePresetDialog = true }) { Text("Save view") }
+                            }
+                            val reminderPresets = filterPresets.filter { it.tab == 1 }
+                            if (reminderPresets.isEmpty()) {
+                                Text("Save current reminder filters for quick access.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            } else {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                                    reminderPresets.forEach { preset ->
+                                        Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f), border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Text(preset.name, maxLines = 1, style = MaterialTheme.typography.labelMedium, modifier = Modifier.clickable {
+                                                    reminderFilter = preset.reminderPeriod; appPrefs.reminderFilter = preset.reminderPeriod
+                                                    reminderSort = preset.reminderSort; appPrefs.reminderSort = preset.reminderSort
+                                                    reminderCooldownDays = preset.reminderCooldownDays.toString(); appPrefs.reminderCooldownDays = preset.reminderCooldownDays
+                                                    reminderHideCooldown = preset.reminderHideCooldown; appPrefs.reminderHideCooldown = preset.reminderHideCooldown
+                                                    vm.onSearchQueryChange(preset.query); reminderSearch = preset.query
+                                                    vm.onCityFilterChange(preset.city); vm.onAsmFilterChange(preset.asm)
+                                                }.padding(start = 10.dp, top = 8.dp, bottom = 8.dp, end = 4.dp))
+                                                IconButton(onClick = { filterPresets = filterPresets.filterNot { it.id == preset.id }.also { list -> appPrefs.filterPresetsJson = encodePresets(list) } }, modifier = Modifier.size(30.dp)) {
+                                                    Icon(Icons.Default.Close, contentDescription = "Delete view", modifier = Modifier.size(14.dp))
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -1757,17 +1896,23 @@ private fun DashboardScreen(
     state: UiState,
     dashboardScope: String,
     selectedNos: List<String>,
+    balanceFilter: String,
+    presets: List<FilterPreset>,
     onScopeChange: (String) -> Unit,
+    onBalanceFilterChange: (String) -> Unit,
     onToggleSelected: (String) -> Unit,
     onSelectAll: (List<String>) -> Unit,
     onClearSelected: () -> Unit,
     onUpload: () -> Unit,
     onOpenReminders: () -> Unit,
     onOpenCustomers: () -> Unit,
+    onOpenHistory: () -> Unit,
+    onApplyPreset: (FilterPreset) -> Unit,
+    onSavePreset: () -> Unit,
+    onDeletePreset: (String) -> Unit,
 ) {
     var showPicker by remember { mutableStateOf(false) }
     var pickerSearch by remember { mutableStateOf("") }
-    var balanceFilter by rememberSaveable { mutableStateOf("all") } // all|outstanding|overdue|above90
     val savedNos = remember(state.savedCustomers) {
         state.savedCustomers.filter { it.phoneNumber.isNotBlank() }.map { it.customerNo }.toSet()
     }
@@ -1809,6 +1954,11 @@ private fun DashboardScreen(
         "selected" -> "${selectedNos.size} selected"
         else -> "All customers"
     }
+    val todayStart = java.util.Calendar.getInstance().apply { set(java.util.Calendar.HOUR_OF_DAY,0); set(java.util.Calendar.MINUTE,0); set(java.util.Calendar.SECOND,0); set(java.util.Calendar.MILLISECOND,0)}.timeInMillis
+    val tomorrowStart = todayStart + 24L * 60L * 60L * 1000L
+    val scopedPromises = state.promises.filter { !onlyMine || it.customerNo in scopedCustomerNos }
+    val promisesDueToday = scopedPromises.filter { it.status == "OPEN" && it.dueDate in todayStart until tomorrowStart }
+    val promisesOverdue = scopedPromises.filter { it.status == "OPEN" && it.dueDate < todayStart }
 
     if (showPicker) {
         val matching = state.reportRows
@@ -1900,8 +2050,28 @@ private fun DashboardScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
                     listOf("all" to "All due", "outstanding" to "Outstanding", "overdue" to "Overdue 31+", "above90" to "90+ urgent").forEach { (key, label) ->
                         val selected = balanceFilter == key
-                        Surface(onClick = { balanceFilter = key }, shape = RoundedCornerShape(10.dp), color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha=0.45f), border = androidx.compose.foundation.BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.secondary.copy(alpha=0.35f) else MaterialTheme.colorScheme.outline.copy(alpha=0.15f))) {
+                        Surface(onClick = { onBalanceFilterChange(key) }, shape = RoundedCornerShape(10.dp), color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha=0.45f), border = androidx.compose.foundation.BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.secondary.copy(alpha=0.35f) else MaterialTheme.colorScheme.outline.copy(alpha=0.15f))) {
                             Text(label, modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp), style = MaterialTheme.typography.labelMedium, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Saved views", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    TextButton(onClick = onSavePreset) { Text("Save view") }
+                }
+                if (presets.isEmpty()) {
+                    Text("Save current filters for quick access.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                        presets.forEach { preset ->
+                            Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f), border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(preset.name, maxLines = 1, style = MaterialTheme.typography.labelMedium, modifier = Modifier.clickable { onApplyPreset(preset) }.padding(start = 10.dp, top = 8.dp, bottom = 8.dp, end = 4.dp))
+                                    IconButton(onClick = { onDeletePreset(preset.id) }, modifier = Modifier.size(30.dp)) {
+                                        Icon(Icons.Default.Close, contentDescription = "Delete view", modifier = Modifier.size(14.dp))
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -1927,6 +2097,27 @@ private fun DashboardScreen(
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
             BigStatTile("90+ Urgent\nCustomers", above90Customers.toString(), Color(0xFFD9534F).copy(alpha=0.10f), Color(0xFFC93D39), Modifier.weight(1f))
             BigStatTile("Reminders\nToday", remindersToday.toString(), MaterialTheme.colorScheme.tertiaryContainer.copy(alpha=0.45f), Color(0xFFB86A00), Modifier.weight(1f))
+        }
+        if (promisesDueToday.isNotEmpty() || promisesOverdue.isNotEmpty()) {
+            Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Promises due", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        Text("${promisesOverdue.size} overdue • ${promisesDueToday.size} today", style = MaterialTheme.typography.labelSmall, color = if (promisesOverdue.isNotEmpty()) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    (promisesOverdue + promisesDueToday).distinctBy { it.id }.take(5).forEach { p ->
+                        val overdue = p.dueDate < todayStart
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Column(Modifier.weight(1f)) {
+                                Text(p.customerName, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
+                                Text(if (overdue) "Overdue • ${Formatters.dateOnly(p.dueDate)}" else "Due today • ${Formatters.dateOnly(p.dueDate)}", style = MaterialTheme.typography.bodySmall, color = if (overdue) MaterialTheme.colorScheme.error else Color(0xFFB86A00))
+                            }
+                            Text(Formatters.inrPaise(p.promisedAmountPaise), fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    TextButton(onClick = onOpenHistory) { Text("Open follow-ups") }
+                }
+            }
         }
         Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2095,12 +2286,15 @@ private fun SettingsAction(title: String, subtitle: String, onClick: () -> Unit)
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PaymentDialog(row: CustomerRow, onDismiss: () -> Unit, onSave: (Long, String, String?, String?, Long) -> Unit) {
     var amount by rememberSaveable { mutableStateOf("") }
     var method by rememberSaveable { mutableStateOf("Cash") }
+    var methodExpanded by remember { mutableStateOf(false) }
     var reference by rememberSaveable { mutableStateOf("") }
     var note by rememberSaveable { mutableStateOf("") }
+    val methods = listOf("Cash", "UPI", "Bank transfer", "Cheque", "Card", "Other")
     val parsed = runCatching { if (amount.isBlank()) null else com.example.duewhatsapp.data.money.Paise.fromRupeesString(amount) }.getOrNull()
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -2111,8 +2305,23 @@ private fun PaymentDialog(row: CustomerRow, onDismiss: () -> Unit, onSave: (Long
                 Text(row.customerName, fontWeight = FontWeight.SemiBold)
                 Text("Outstanding: ${Formatters.inrPaise(row.totalOutstandingPaise)}", style = MaterialTheme.typography.bodySmall)
                 OutlinedTextField(value = amount, onValueChange = { amount = it }, label = { Text("Amount (₹)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                OutlinedTextField(value = method, onValueChange = { method = it }, label = { Text("Method") }, singleLine = true)
-                OutlinedTextField(value = reference, onValueChange = { reference = it }, label = { Text("Reference (optional)") }, singleLine = true)
+                ExposedDropdownMenuBox(expanded = methodExpanded, onExpandedChange = { methodExpanded = !methodExpanded }) {
+                    OutlinedTextField(
+                        value = method,
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text("Payment method") },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = methodExpanded) },
+                        modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(),
+                        singleLine = true
+                    )
+                    DropdownMenu(expanded = methodExpanded, onDismissRequest = { methodExpanded = false }) {
+                        methods.forEach { option ->
+                            DropdownMenuItem(text = { Text(option) }, onClick = { method = option; methodExpanded = false })
+                        }
+                    }
+                }
+                OutlinedTextField(value = reference, onValueChange = { reference = it }, label = { Text("Reference / UTR (optional)") }, singleLine = true)
                 OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("Note (optional)") })
                 if (amount.isNotBlank() && parsed == null) Text("Enter a valid amount.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }

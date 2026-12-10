@@ -55,4 +55,8 @@ class AppPrefs(context: Context) {
         values.forEach { arr.put(it) }
         prefs.edit().putString("hidden_$reportKey", arr.toString()).apply()
     }
+
+    var filterPresetsJson: String
+        get() = prefs.getString("filter_presets_json", "[]") ?: "[]"
+        set(value) { prefs.edit().putString("filter_presets_json", value).apply() }
 }
