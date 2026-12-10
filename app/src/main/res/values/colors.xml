@@ -1,0 +1,12 @@
+<resources>
+    <color name="brand_emerald">#087F5B</color>
+    <color name="brand_mint">#42D6A4</color>
+    <color name="brand_dark_bg">#101B18</color>
+    <color name="brand_light_bg">#F5FAF7</color>
+    <color name="brand_primary_text">#17231F</color>
+    <color name="brand_secondary_text">#728078</color>
+    <color name="brand_success">#16865D</color>
+    <color name="brand_warning">#E59A32</color>
+    <color name="brand_error">#D94848</color>
+    <color name="ic_launcher_background">#087F5B</color>
+</resources>

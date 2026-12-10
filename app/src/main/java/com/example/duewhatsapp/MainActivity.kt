@@ -554,7 +554,7 @@ fun DueAppScreen(
                         style = MaterialTheme.typography.bodySmall
                     )
                     if (preview.duplicateCustomerNos > 0) {
-                        Text("Duplicate codes merged: ${preview.duplicateCustomerNos}", color = Color(0xFFB26A00), style = MaterialTheme.typography.bodySmall)
+                        Text("Duplicate codes merged: ${preview.duplicateCustomerNos}", color = Color(0xFFE59A32), style = MaterialTheme.typography.bodySmall)
                     }
                     TextButton(onClick = { showMapping = !showMapping }) {
                         Text(if (showMapping) "Hide column mapping" else "Adjust column mapping")
@@ -671,20 +671,20 @@ fun DueAppScreen(
                     InfoLine("31-45", Formatters.inrPaise(r.due31To45Paise))
                     InfoLine("46-60", Formatters.inrPaise(r.due46To60Paise))
                     InfoLine("61-90", Formatters.inrPaise(r.due61To90Paise))
-                    InfoLine("Above 90", Formatters.inrPaise(r.dueAbove90Paise), valueColor = if (r.dueAbove90Paise>0L) Color(0xFFC93D39) else MaterialTheme.colorScheme.onSurface)
+                    InfoLine("Above 90", Formatters.inrPaise(r.dueAbove90Paise), valueColor = if (r.dueAbove90Paise>0L) Color(0xFFD94848) else MaterialTheme.colorScheme.onSurface)
                     HorizontalDivider()
-                    InfoLine("0-30 (Not due)", Formatters.inrPaise(r.notDue0To30Paise), valueColor = Color(0xFF1F8F5F))
-                    InfoLine("Overdue 31+", Formatters.inrPaise(r.overdue31PlusPaise), valueColor = Color(0xFFD9534F))
-                    InfoLine("Total Outstanding", Formatters.inrPaise(r.totalOutstandingPaise), valueColor = Color(0xFF2F6FDB))
+                    InfoLine("0-30 (Not due)", Formatters.inrPaise(r.notDue0To30Paise), valueColor = Color(0xFF16865D))
+                    InfoLine("Overdue 31+", Formatters.inrPaise(r.overdue31PlusPaise), valueColor = Color(0xFFD94848))
+                    InfoLine("Total Outstanding", Formatters.inrPaise(r.totalOutstandingPaise), valueColor = Color(0xFF087F5B))
                     if (activeLedger != null) {
                         HorizontalDivider()
                         Text("Reconciliation", fontWeight = FontWeight.SemiBold)
                         InfoLine("Billed (report)", Formatters.inrPaise(activeLedger.billedPaise))
-                        InfoLine("Collected (this report)", Formatters.inrPaise(activeLedger.collectedAgainstLatestPaise), valueColor = Color(0xFF2E8B57))
+                        InfoLine("Collected (this report)", Formatters.inrPaise(activeLedger.collectedAgainstLatestPaise), valueColor = Color(0xFF16865D))
                         InfoLine(
                             "Balance",
                             Formatters.inrPaise(activeLedger.balancePaise),
-                            valueColor = if (activeLedger.balancePaise > 0L) Color(0xFFC93D39) else Color(0xFF2E8B57)
+                            valueColor = if (activeLedger.balancePaise > 0L) Color(0xFFD94848) else Color(0xFF16865D)
                         )
                         if (activeLedger.balancePaise < 0L) {
                             Text("Advance/credit balance from payments.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -717,7 +717,7 @@ fun DueAppScreen(
                                     "${Formatters.dateOnly(pay.paidAt)} • ${Formatters.inrPaise(pay.amountPaise)} • ${pay.method}${if (rev) " (reversed)" else ""}",
                                     modifier = Modifier.weight(1f),
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = if (rev) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF2E8B57)
+                                    color = if (rev) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF16865D)
                                 )
                                 if (!rev) {
                                     TextButton(onClick = { reversePaymentTarget = pay }) {
@@ -1025,7 +1025,7 @@ fun DueAppScreen(
                 ),
                 modifier = Modifier.background(
                     Brush.horizontalGradient(
-                        listOf(Color(0xFF169B76), Color(0xFF2F7FD8))
+                        listOf(Color(0xFF087F5B), Color(0xFF42D6A4))
                     )
                 )
             )
@@ -1391,7 +1391,7 @@ fun DueAppScreen(
                         .background(
                             Brush.verticalGradient(
                                 listOf(
-                                    Color(0xFFD7E8E2).copy(alpha = 0.85f),
+                                    Color(0xFFD8EFE7).copy(alpha = 0.85f),
                                     Color(0xFFC9DDD6).copy(alpha = 0.85f)
                                 )
                             ),
@@ -1408,7 +1408,7 @@ fun DueAppScreen(
                             Brush.verticalGradient(
                                 listOf(
                                     Color(0xFF38A98A).copy(alpha = 0.95f),
-                                    Color(0xFF2F7FD8).copy(alpha = 0.90f)
+                                    Color(0xFF42D6A4).copy(alpha = 0.90f)
                                 )
                             ),
                             RoundedCornerShape(8.dp)
@@ -1730,16 +1730,16 @@ private fun DueCustomerCard(item: DueCustomer, onSend: () -> Unit, onDetails: ()
         else -> row.totalOutstandingPaise
     }
     val primaryColor = when {
-        row.hasAbove90() || row.hasOverdue() -> Color(0xFFC93D39)
-        row.notDue0To30Paise > 0L -> Color(0xFF1F8F5F)
-        else -> Color(0xFF2F6FDB)
+        row.hasAbove90() || row.hasOverdue() -> Color(0xFFD94848)
+        row.notDue0To30Paise > 0L -> Color(0xFF16865D)
+        else -> Color(0xFF087F5B)
     }
     val cardTint = when {
-        urgent -> Color(0xFFE45A5A)
-        sentToday -> Color(0xFF43B97A)
-        row.hasOverdue() -> Color(0xFFE07A3A)
-        row.notDue0To30Paise > 0L -> Color(0xFF2E8BCF)
-        else -> Color(0xFF2F6FDB)
+        urgent -> Color(0xFFD94848)
+        sentToday -> Color(0xFF16865D)
+        row.hasOverdue() -> Color(0xFFE59A32)
+        row.notDue0To30Paise > 0L -> Color(0xFF087F5B)
+        else -> Color(0xFF087F5B)
     }
 
     Card(
@@ -1756,9 +1756,9 @@ private fun DueCustomerCard(item: DueCustomer, onSend: () -> Unit, onDetails: ()
                     Spacer(Modifier.height(2.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         CodeBadge(row.customerNo)
-                        if (urgent) SmallPill("URGENT 90+", Color(0xFFD9534F).copy(alpha=0.10f), Color(0xFFC93D39))
-                        if (sentToday) SmallPill("SENT", Color(0xFF2E8B57).copy(alpha=0.12f), Color(0xFF1F7A4A), Icons.Default.CheckCircle)
-                        if (!row.hasOverdue() && row.notDue0To30Paise > 0L) SmallPill("0-30 DUE", Color(0xFF2E8BCF).copy(alpha=0.10f), Color(0xFF246FA6))
+                        if (urgent) SmallPill("URGENT 90+", Color(0xFFD94848).copy(alpha=0.10f), Color(0xFFD94848))
+                        if (sentToday) SmallPill("SENT", Color(0xFF16865D).copy(alpha=0.12f), Color(0xFF16865D), Icons.Default.CheckCircle)
+                        if (!row.hasOverdue() && row.notDue0To30Paise > 0L) SmallPill("0-30 DUE", Color(0xFF087F5B).copy(alpha=0.10f), Color(0xFF087F5B))
                     }
                     Spacer(Modifier.height(2.dp))
                     Text("${row.city.ifBlank { "-" }} • ${row.asmName.ifBlank { "-" }}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1767,7 +1767,7 @@ private fun DueCustomerCard(item: DueCustomer, onSend: () -> Unit, onDetails: ()
                         Text(
                             if (sentToday) "Last sent: ${Formatters.timeAgo(sentAt)}" else "Last sent: ${SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault()).format(Date(sentAt))}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (sentToday) Color(0xFF1F7A4A) else MaterialTheme.colorScheme.onSurfaceVariant
+                            color = if (sentToday) Color(0xFF16865D) else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -1780,12 +1780,12 @@ private fun DueCustomerCard(item: DueCustomer, onSend: () -> Unit, onDetails: ()
                     Text(Formatters.inrPaise(primaryAmount), style = MaterialTheme.typography.titleSmall, color = primaryColor, fontWeight = FontWeight.ExtraBold)
                     Spacer(Modifier.height(4.dp))
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        AmountMini("0–30", row.notDue0To30Paise, Modifier.weight(1f), Color(0xFF1F8F5F))
-                        AmountMini("31–90+", row.overdue31PlusPaise, Modifier.weight(1f), Color(0xFFD9534F))
+                        AmountMini("0–30", row.notDue0To30Paise, Modifier.weight(1f), Color(0xFF16865D))
+                        AmountMini("31–90+", row.overdue31PlusPaise, Modifier.weight(1f), Color(0xFFD94848))
                         AmountMini("Total", row.totalOutstandingPaise, Modifier.weight(1f), MaterialTheme.colorScheme.secondary)
                     }
                     if (row.dueAbove90Paise > 0L) {
-                        Text("Above 90: ${Formatters.inrPaise(row.dueAbove90Paise)}", style = MaterialTheme.typography.labelSmall, color = Color(0xFFC93D39), fontWeight = FontWeight.Bold)
+                        Text("Above 90: ${Formatters.inrPaise(row.dueAbove90Paise)}", style = MaterialTheme.typography.labelSmall, color = Color(0xFFD94848), fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -2082,7 +2082,15 @@ private fun DashboardScreen(
         }
         Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Smart Collections", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
+                        Text("D", color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.ExtraBold)
+                    }
+                    Column {
+                        Text("Duesy Smart Collections", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        Text("The Intelligent Ledger", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha=0.85f))
+                    }
+                }
                 Text(if (latest != null) "Latest report: ${latest.fileName ?: "Report"} • ${Formatters.dateTime(latest.importedAt)}" else "No report imported yet", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
                 Text("Current outstanding ($scopeLabel)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
                 Text(Formatters.inrPaise(totalOutstanding), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onPrimaryContainer)
@@ -2093,12 +2101,12 @@ private fun DashboardScreen(
             BigStatTile("Overdue\nCustomers", overdueCustomers.toString(), Color(0xFFE35D5D).copy(alpha=0.10f), Color(0xFFE35D5D), Modifier.weight(1f))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-            BigStatTile("Overdue\n31+ Amount", Formatters.inrPaise(totalOverdue), Color(0xFFE07A3A).copy(alpha=0.10f), Color(0xFFD45A2A), Modifier.weight(1f))
-            BigStatTile("Recorded\nPayments", Formatters.inrPaise(paymentsTotal), Color(0xFF4CAF7A).copy(alpha=0.12f), Color(0xFF2E8B57), Modifier.weight(1f))
+            BigStatTile("Overdue\n31+ Amount", Formatters.inrPaise(totalOverdue), Color(0xFFE59A32).copy(alpha=0.10f), Color(0xFFD94848), Modifier.weight(1f))
+            BigStatTile("Recorded\nPayments", Formatters.inrPaise(paymentsTotal), Color(0xFF4CAF7A).copy(alpha=0.12f), Color(0xFF16865D), Modifier.weight(1f))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-            BigStatTile("90+ Urgent\nCustomers", above90Customers.toString(), Color(0xFFD9534F).copy(alpha=0.10f), Color(0xFFC93D39), Modifier.weight(1f))
-            BigStatTile("Reminders\nToday", remindersToday.toString(), MaterialTheme.colorScheme.tertiaryContainer.copy(alpha=0.45f), Color(0xFFB86A00), Modifier.weight(1f))
+            BigStatTile("90+ Urgent\nCustomers", above90Customers.toString(), Color(0xFFD94848).copy(alpha=0.10f), Color(0xFFD94848), Modifier.weight(1f))
+            BigStatTile("Reminders\nToday", remindersToday.toString(), MaterialTheme.colorScheme.tertiaryContainer.copy(alpha=0.45f), Color(0xFFE59A32), Modifier.weight(1f))
         }
         if (promisesDueToday.isNotEmpty() || promisesOverdue.isNotEmpty()) {
             Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
@@ -2112,7 +2120,7 @@ private fun DashboardScreen(
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Column(Modifier.weight(1f)) {
                                 Text(p.customerName, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
-                                Text(if (overdue) "Overdue • ${Formatters.dateOnly(p.dueDate)}" else "Due today • ${Formatters.dateOnly(p.dueDate)}", style = MaterialTheme.typography.bodySmall, color = if (overdue) MaterialTheme.colorScheme.error else Color(0xFFB86A00))
+                                Text(if (overdue) "Overdue • ${Formatters.dateOnly(p.dueDate)}" else "Due today • ${Formatters.dateOnly(p.dueDate)}", style = MaterialTheme.typography.bodySmall, color = if (overdue) MaterialTheme.colorScheme.error else Color(0xFFE59A32))
                             }
                             Text(Formatters.inrPaise(p.promisedAmountPaise), fontWeight = FontWeight.Bold)
                         }
@@ -2135,7 +2143,7 @@ private fun DashboardScreen(
                     rows.sortedByDescending { it.overdue31PlusPaise }.take(5).forEach { r ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Column(Modifier.weight(1f)) { Text(r.customerName, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium); Text(r.customerNo, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                            Text(Formatters.inrPaise(r.overdue31PlusPaise), color = Color(0xFFC93D39), fontWeight = FontWeight.Bold)
+                            Text(Formatters.inrPaise(r.overdue31PlusPaise), color = Color(0xFFD94848), fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -2170,7 +2178,7 @@ private fun HistoryScreen(state: UiState, onUpdatePromiseStatus: (Long, String) 
                     Text("Compared: ${prev.fileName ?: "Previous"} → ${latest.fileName ?: "Latest"}", style = MaterialTheme.typography.bodySmall)
                     Text("Previous: ${Formatters.inrPaise(prev.totalOutstandingPaise)}", style = MaterialTheme.typography.bodySmall)
                     Text("Current: ${Formatters.inrPaise(latest.totalOutstandingPaise)}", style = MaterialTheme.typography.bodySmall)
-                    Text("Change: ${if (delta >= 0) "+" else "-"}${Formatters.inrPaise(kotlin.math.abs(delta))}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = if (delta > 0) Color(0xFFC93D39) else Color(0xFF2E8B57))
+                    Text("Change: ${if (delta >= 0) "+" else "-"}${Formatters.inrPaise(kotlin.math.abs(delta))}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = if (delta > 0) Color(0xFFD94848) else Color(0xFF16865D))
                     Text("This compares imported report totals (not a payment record).", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -2233,7 +2241,7 @@ private fun HistoryScreen(state: UiState, onUpdatePromiseStatus: (Long, String) 
                             Text(p.customerName, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)
                             Text("${Formatters.dateTime(p.paidAt)} • ${p.method}${if (reversed) " • REVERSED" else ""}", style = MaterialTheme.typography.bodySmall, color = if (reversed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Text(Formatters.inrPaise(p.amountPaise), fontWeight = FontWeight.Bold, color = if (reversed) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF2E8B57))
+                        Text(Formatters.inrPaise(p.amountPaise), fontWeight = FontWeight.Bold, color = if (reversed) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF16865D))
                     }
                 }
             }

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-label="Duesy logo light">
+  <rect x="32" y="32" width="448" height="448" rx="128" fill="#F5FAF7"/>
+  <rect x="52" y="52" width="408" height="408" rx="112" fill="none" stroke="#087F5B" stroke-opacity="0.14" stroke-width="2"/>
+  <path d="M168 148 H248 C332 148 372 196 372 256 C372 316 332 364 248 364 H168 Z" fill="#087F5B"/>
+  <path d="M206 184 H244 C304 184 332 216 332 256 C332 296 304 328 244 328 H206 Z" fill="#F5FAF7"/>
+  <rect x="220" y="214" width="34" height="10" rx="5" fill="#42D6A4"/>
+  <rect x="220" y="236" width="48" height="10" rx="5" fill="#0A8F67"/>
+  <rect x="220" y="258" width="40" height="10" rx="5" fill="#42D6A4"/>
+  <rect x="220" y="280" width="26" height="10" rx="5" fill="#0A8F67" fill-opacity="0.75"/>
+  <circle cx="332" cy="322" r="44" fill="#42D6A4"/>
+  <circle cx="332" cy="322" r="44" fill="none" stroke="#F5FAF7" stroke-width="6"/>
+  <path d="M314 322 L327 336 L352 306" fill="none" stroke="#101B18" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

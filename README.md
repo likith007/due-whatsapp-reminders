@@ -2,7 +2,13 @@
 
 Duesy is an Android app for small business collections. It imports an Excel dues report, tracks saved customer WhatsApp numbers locally, records payments, and helps you send WhatsApp payment reminders safely (manual send in WhatsApp).
 
-## What's new in v2.3.2
+**Brand:** “The Intelligent Ledger” — custom geometric D logo (emerald/mint), adaptive round launcher icon and splash branding. See `DUESY_BRAND_GUIDELINES.md`.
+
+## What's new in v2.4.0
+- **Premium brand refresh**: new “Intelligent Ledger” D monogram, emerald/mint palette, adaptive round launcher icon, monochrome icon, and Android 12+ splash branding.
+- **Smarter search**: case-insensitive, partial/multi-word customer search across Customers, Reminders, and the contact picker (e.g. `pet`, `pet shop`, `SHOP`).
+
+## v2.3.2
 - **Smarter search**: customer search is now case-insensitive and matches partial/multi-word text (e.g. `pet`, `pet shop`, `SHOP` all find `Pet Shop`) across Customers, Reminders, and the contact picker.
 
 ## v2.3.1
