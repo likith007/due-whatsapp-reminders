@@ -84,7 +84,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -1061,7 +1061,7 @@ fun DueAppScreen(
                         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = !expanded }, modifier = Modifier.weight(1f)) {
-                                    OutlinedTextField(value = selectedLabel, onValueChange = {}, readOnly = true, label = { Text("Due period") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) }, modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(14.dp))
+                                    OutlinedTextField(value = selectedLabel, onValueChange = {}, readOnly = true, label = { Text("Due period") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) }, modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(14.dp))
                                     DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                                         options.forEach { (key, label) -> DropdownMenuItem(text = { Text(label) }, onClick = { reminderFilter = key; appPrefs.reminderFilter = key; expanded = false }) }
                                     }
@@ -1072,13 +1072,13 @@ fun DueAppScreen(
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                 ExposedDropdownMenuBox(expanded = sortExpanded, onExpandedChange = { sortExpanded = !sortExpanded }, modifier = Modifier.weight(1f)) {
-                                    OutlinedTextField(value = sortLabel, onValueChange = {}, readOnly = true, label = { Text("Sort by") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = sortExpanded) }, modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(14.dp))
+                                    OutlinedTextField(value = sortLabel, onValueChange = {}, readOnly = true, label = { Text("Sort by") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = sortExpanded) }, modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(14.dp))
                                     DropdownMenu(expanded = sortExpanded, onDismissRequest = { sortExpanded = false }) {
                                         sortOptions.forEach { (key, label) -> DropdownMenuItem(text = { Text(label) }, onClick = { reminderSort = key; appPrefs.reminderSort = key; sortExpanded = false }) }
                                     }
                                 }
                                 ExposedDropdownMenuBox(expanded = cooldownExpanded, onExpandedChange = { cooldownExpanded = !cooldownExpanded }, modifier = Modifier.weight(1f)) {
-                                    OutlinedTextField(value = cooldownLabel, onValueChange = {}, readOnly = true, label = { Text("Reminder cooldown") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = cooldownExpanded) }, modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(14.dp))
+                                    OutlinedTextField(value = cooldownLabel, onValueChange = {}, readOnly = true, label = { Text("Reminder cooldown") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = cooldownExpanded) }, modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(14.dp))
                                     DropdownMenu(expanded = cooldownExpanded, onDismissRequest = { cooldownExpanded = false }) {
                                         listOf(0, 1, 3, 7, 14).forEach { d ->
                                             val label = when (d) { 0 -> "No cooldown"; 1 -> "1 day"; else -> "$d days" }
@@ -1443,7 +1443,7 @@ private fun FilterDropdown(
             readOnly = true,
             label = { Text(label) },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-            modifier = Modifier.menuAnchor(MenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(),
+            modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(),
             singleLine = true,
             shape = RoundedCornerShape(14.dp),
         )

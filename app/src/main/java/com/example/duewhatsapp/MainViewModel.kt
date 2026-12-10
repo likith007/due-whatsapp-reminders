@@ -106,9 +106,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val coreA = combine(reportRows, repo.observeSaved(), repo.observeSnapshots(), repo.observePayments(), repo.observeReminderEvents(), repo.observeImportHistory(), repo.observePromises()) { vals ->
         @Suppress("UNCHECKED_CAST")
-        arrayOf(vals[0], vals[1], vals[2], vals[3], vals[4], vals[5], vals[6])
+        arrayOf<Any?>(vals[0], vals[1], vals[2], vals[3], vals[4], vals[5], vals[6])
     }
-    private val coreB = combine(loading, error, message, lastReportName, lastReportSavedAt) { l,e,m,n,t -> arrayOf(l,e,m,n,t) }
+    private val coreB = combine(loading, error, message, lastReportName, lastReportSavedAt) { l,e,m,n,t -> arrayOf<Any?>(l,e,m,n,t) }
     private val coreFlow = combine(coreA, coreB) { a,b ->
         @Suppress("UNCHECKED_CAST")
         Core(

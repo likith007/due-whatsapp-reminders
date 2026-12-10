@@ -1,0 +1,526 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>ComplexCondition:ExcelParser.kt$ExcelParser$c.contains("beneficiary") || c.contains("bank") || c.contains("asm") || c.contains("sales") || c.contains("officer")</ID>
+    <ID>CyclomaticComplexMethod:BackupManager.kt$BackupManager$private fun parseSnapshots(root: JsonObject): Pair&lt;List&lt;ReportSnapshotEntity&gt;, List&lt;ReportRowEntity&gt;&gt;</ID>
+    <ID>CyclomaticComplexMethod:CustomerRepository.kt$CustomerRepository$suspend fun compareSnapshots(olderId: Long, newerId: Long): SnapshotComparison?</ID>
+    <ID>CyclomaticComplexMethod:CustomerRepository.kt$CustomerRepository$suspend fun restoreFullBackupFromText(text: String): RestoreResult</ID>
+    <ID>CyclomaticComplexMethod:ExcelParser.kt$ExcelParser$private fun cellString(cell: Cell?, formatter: DataFormatter): String</ID>
+    <ID>CyclomaticComplexMethod:ExcelParser.kt$ExcelParser$private fun parseFile( file: File, fallbackName: String?, requestedSheetIndex: Int, providedMapping: ExcelColumnMapping?, providedHeaderRow: Int, workbookInfo: ExcelWorkbookInfo?, ): ExcelImportPreview</ID>
+    <ID>CyclomaticComplexMethod:MainActivity.kt$@Composable private fun DashboardScreen( state: UiState, dashboardScope: String, selectedNos: List&lt;String&gt;, onScopeChange: (String) -&gt; Unit, onToggleSelected: (String) -&gt; Unit, onSelectAll: (List&lt;String&gt;) -&gt; Unit, onClearSelected: () -&gt; Unit, onUpload: () -&gt; Unit, onOpenReminders: () -&gt; Unit, onOpenCustomers: () -&gt; Unit, )</ID>
+    <ID>CyclomaticComplexMethod:MainActivity.kt$@Composable private fun HistoryScreen(state: UiState, onUpdatePromiseStatus: (Long, String) -&gt; Unit)</ID>
+    <ID>CyclomaticComplexMethod:MainActivity.kt$@OptIn(ExperimentalLayoutApi::class) @Composable private fun DueCustomerCard(item: DueCustomer, onSend: () -&gt; Unit, onDetails: () -&gt; Unit = {})</ID>
+    <ID>CyclomaticComplexMethod:MainActivity.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable fun DueAppScreen( state: UiState, vm: MainViewModel, themeMode: AppThemeMode = AppThemeMode.GREEN, onThemeChange: (AppThemeMode) -&gt; Unit = {}, prefs: AppPrefs? = null )</ID>
+    <ID>FunctionNaming:MainActivity.kt$@Composable private fun AllCustomerCard( row: CustomerRow, saved: SavedCustomer?, onPickContact: () -&gt; Unit, onManualPhone: () -&gt; Unit, onRemove: () -&gt; Unit, onCopyPhone: () -&gt; Unit, onCall: () -&gt; Unit, )</ID>
+    <ID>FunctionNaming:MainActivity.kt$@Composable private fun AmountMini(label: String, value: Long, modifier: Modifier = Modifier, color: Color)</ID>
+    <ID>FunctionNaming:MainActivity.kt$@Composable private fun BigStatTile(title: String, value: String, bg: Color, fg: Color, modifier: Modifier = Modifier)</ID>
+    <ID>FunctionNaming:MainActivity.kt$@Composable private fun CodeBadge(code: String)</ID>
+    <ID>FunctionNaming:MainActivity.kt$@Composable private fun DashboardScreen( state: UiState, dashboardScope: String, selectedNos: List&lt;String&gt;, onScopeChange: (String) -&gt; Unit, onToggleSelected: (String) -&gt; Unit, onSelectAll: (List&lt;String&gt;) -&gt; Unit, onClearSelected: () -&gt; Unit, onUpload: () -&gt; Unit, onOpenReminders: () -&gt; Unit, onOpenCustomers: () -&gt; Unit, )</ID>
+    <ID>FunctionNaming:MainActivity.kt$@Composable private fun EmptyState(message: String)</ID>
+    <ID>FunctionNaming:MainActivity.kt$@Composable private fun HeaderDropdown( options: List&lt;String&gt;, selected: String, onSelected: (String) -&gt; Unit, modifier: Modifier = Modifier, includeNotMapped: Boolean = false, )</ID>
+    <ID>FunctionNaming:MainActivity.kt$@Composable private fun HistoryScreen(state: UiState, onUpdatePromiseStatus: (Long, String) -&gt; Unit)</ID>
+    <ID>FunctionNaming:MainActivity.kt$@Composable private fun InfoLine(label: String, value: String, valueColor: Color = MaterialTheme.colorScheme.onSurface)</ID>
+    <ID>FunctionNaming:MainActivity.kt$@Composable private fun LinearLoadingBar()</ID>
+    <ID>FunctionNaming:MainActivity.kt$@Composable private fun ManualPhoneDialog( row: CustomerRow, initialPhone: String, onDismiss: () -&gt; Unit, onSave: (String) -&gt; Unit, )</ID>
+    <ID>FunctionNaming:MainActivity.kt$@Composable private fun MappingEditor( mapping: ExcelColumnMapping, headers: List&lt;String&gt;, onMappingChange: (ExcelColumnMapping) -&gt; Unit, onRedetect: () -&gt; Unit, )</ID>
+    <ID>FunctionNaming:MainActivity.kt$@Composable private fun MappingRow( label: String, headers: List&lt;String&gt;, selectedIndex: Int?, onSelect: (Int?) -&gt; Unit, )</ID>
+    <ID>FunctionNaming:MainActivity.kt$@Composable private fun PaymentDialog(row: CustomerRow, onDismiss: () -&gt; Unit, onSave: (Long, String, String?, String?, Long) -&gt; Unit)</ID>
+    <ID>FunctionNaming:MainActivity.kt$@Composable private fun PromiseDialog(row: CustomerRow, onDismiss: () -&gt; Unit, onSave: (Long, Long, String?) -&gt; Unit)</ID>
+    <ID>FunctionNaming:MainActivity.kt$@Composable private fun SearchAndFilters( searchQuery: String, onSearchChange: (String) -&gt; Unit, cityFilter: String, cities: List&lt;String&gt;, onCityChange: (String) -&gt; Unit, asmFilter: String, asms: List&lt;String&gt;, onAsmChange: (String) -&gt; Unit, )</ID>
+    <ID>FunctionNaming:MainActivity.kt$@Composable private fun SettingsAction(title: String, subtitle: String, onClick: () -&gt; Unit)</ID>
+    <ID>FunctionNaming:MainActivity.kt$@Composable private fun SettingsScreen(state: UiState, onTheme: () -&gt; Unit, onExport: () -&gt; Unit, onExportFull: () -&gt; Unit, onImport: () -&gt; Unit, onTemplate: () -&gt; Unit, onCheckUpdate: () -&gt; Unit, onAbout: () -&gt; Unit, onInstructions: () -&gt; Unit, onClearReport: () -&gt; Unit)</ID>
+    <ID>FunctionNaming:MainActivity.kt$@Composable private fun SettingsSection(title: String)</ID>
+    <ID>FunctionNaming:MainActivity.kt$@Composable private fun SmallPill(text: String, bg: Color, fg: Color, icon: androidx.compose.ui.graphics.vector.ImageVector? = null)</ID>
+    <ID>FunctionNaming:MainActivity.kt$@Composable private fun SummaryTiles( totalNotDue: Long, totalOverdue: Long, totalOutstanding: Long, sentToday: Int, totalCustomers: Int, )</ID>
+    <ID>FunctionNaming:MainActivity.kt$@OptIn(ExperimentalLayoutApi::class) @Composable private fun DueCustomerCard(item: DueCustomer, onSend: () -&gt; Unit, onDetails: () -&gt; Unit = {})</ID>
+    <ID>FunctionNaming:MainActivity.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable fun DueAppScreen( state: UiState, vm: MainViewModel, themeMode: AppThemeMode = AppThemeMode.GREEN, onThemeChange: (AppThemeMode) -&gt; Unit = {}, prefs: AppPrefs? = null )</ID>
+    <ID>FunctionNaming:MainActivity.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable private fun FilterDropdown( label: String, value: String, options: List&lt;String&gt;, onSelect: (String) -&gt; Unit, modifier: Modifier = Modifier, )</ID>
+    <ID>FunctionNaming:Theme.kt$@Composable fun DueWhatsAppTheme( themeMode: AppThemeMode = AppThemeMode.AUTO, darkTheme: Boolean = false, // kept for compatibility dynamicColor: Boolean = false, content: @Composable () -&gt; Unit )</ID>
+    <ID>LongMethod:AppDatabase.kt$AppDatabase.Companion.&lt;no name provided&gt;$override fun migrate(db: SupportSQLiteDatabase)</ID>
+    <ID>LongMethod:ExcelParser.kt$ExcelParser$private fun parseFile( file: File, fallbackName: String?, requestedSheetIndex: Int, providedMapping: ExcelColumnMapping?, providedHeaderRow: Int, workbookInfo: ExcelWorkbookInfo?, ): ExcelImportPreview</ID>
+    <ID>LongMethod:MainActivity.kt$@Composable private fun AllCustomerCard( row: CustomerRow, saved: SavedCustomer?, onPickContact: () -&gt; Unit, onManualPhone: () -&gt; Unit, onRemove: () -&gt; Unit, onCopyPhone: () -&gt; Unit, onCall: () -&gt; Unit, )</ID>
+    <ID>LongMethod:MainActivity.kt$@Composable private fun DashboardScreen( state: UiState, dashboardScope: String, selectedNos: List&lt;String&gt;, onScopeChange: (String) -&gt; Unit, onToggleSelected: (String) -&gt; Unit, onSelectAll: (List&lt;String&gt;) -&gt; Unit, onClearSelected: () -&gt; Unit, onUpload: () -&gt; Unit, onOpenReminders: () -&gt; Unit, onOpenCustomers: () -&gt; Unit, )</ID>
+    <ID>LongMethod:MainActivity.kt$@Composable private fun HistoryScreen(state: UiState, onUpdatePromiseStatus: (Long, String) -&gt; Unit)</ID>
+    <ID>LongMethod:MainActivity.kt$@OptIn(ExperimentalLayoutApi::class) @Composable private fun DueCustomerCard(item: DueCustomer, onSend: () -&gt; Unit, onDetails: () -&gt; Unit = {})</ID>
+    <ID>LongMethod:MainActivity.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable fun DueAppScreen( state: UiState, vm: MainViewModel, themeMode: AppThemeMode = AppThemeMode.GREEN, onThemeChange: (AppThemeMode) -&gt; Unit = {}, prefs: AppPrefs? = null )</ID>
+    <ID>LongParameterList:CustomerRepository.kt$CustomerRepository$( uri: Uri, sheetIndex: Int, mapping: ExcelColumnMapping?, headerRowIndex: Int, fallbackName: String?, workbookInfo: ExcelWorkbookInfo?, )</ID>
+    <ID>LongParameterList:ExcelParser.kt$ExcelParser$( context: Context, uri: Uri, sheetIndex: Int = 0, mapping: ExcelColumnMapping? = null, headerRowIndex: Int = 0, fallbackName: String? = null, workbookInfo: ExcelWorkbookInfo? = null, )</ID>
+    <ID>LongParameterList:ExcelParser.kt$ExcelParser$( file: File, fallbackName: String?, requestedSheetIndex: Int, providedMapping: ExcelColumnMapping?, providedHeaderRow: Int, workbookInfo: ExcelWorkbookInfo?, )</ID>
+    <ID>LongParameterList:MainActivity.kt$( row: CustomerRow, saved: SavedCustomer?, onPickContact: () -&gt; Unit, onManualPhone: () -&gt; Unit, onRemove: () -&gt; Unit, onCopyPhone: () -&gt; Unit, onCall: () -&gt; Unit, )</ID>
+    <ID>LongParameterList:MainActivity.kt$( searchQuery: String, onSearchChange: (String) -&gt; Unit, cityFilter: String, cities: List&lt;String&gt;, onCityChange: (String) -&gt; Unit, asmFilter: String, asms: List&lt;String&gt;, onAsmChange: (String) -&gt; Unit, )</ID>
+    <ID>LongParameterList:MainActivity.kt$( state: UiState, dashboardScope: String, selectedNos: List&lt;String&gt;, onScopeChange: (String) -&gt; Unit, onToggleSelected: (String) -&gt; Unit, onSelectAll: (List&lt;String&gt;) -&gt; Unit, onClearSelected: () -&gt; Unit, onUpload: () -&gt; Unit, onOpenReminders: () -&gt; Unit, onOpenCustomers: () -&gt; Unit, )</ID>
+    <ID>LongParameterList:MainActivity.kt$(state: UiState, onTheme: () -&gt; Unit, onExport: () -&gt; Unit, onExportFull: () -&gt; Unit, onImport: () -&gt; Unit, onTemplate: () -&gt; Unit, onCheckUpdate: () -&gt; Unit, onAbout: () -&gt; Unit, onInstructions: () -&gt; Unit, onClearReport: () -&gt; Unit)</ID>
+    <ID>LongParameterList:MainViewModel.kt$MainViewModel$(customerNo: String, customerName: String, amountPaise: Long, method: String, reference: String?, note: String?, paidAt: Long)</ID>
+    <ID>LoopWithTooManyJumpStatements:ExcelParser.kt$ExcelParser$for</ID>
+    <ID>LoopWithTooManyJumpStatements:UpdateChecker.kt$UpdateChecker$for</ID>
+    <ID>MagicNumber:AppDatabase.kt$AppDatabase.Companion.&lt;no name provided&gt;$3</ID>
+    <ID>MagicNumber:CustomerRepository.kt$CustomerRepository$50</ID>
+    <ID>MagicNumber:ExcelParser.kt$ExcelParser$15</ID>
+    <ID>MagicNumber:ExcelParser.kt$ExcelParser$16</ID>
+    <ID>MagicNumber:ExcelParser.kt$ExcelParser$3</ID>
+    <ID>MagicNumber:ExcelParser.kt$ExcelParser$30</ID>
+    <ID>MagicNumber:ExcelParser.kt$ExcelParser$31</ID>
+    <ID>MagicNumber:ExcelParser.kt$ExcelParser$45</ID>
+    <ID>MagicNumber:ExcelParser.kt$ExcelParser$46</ID>
+    <ID>MagicNumber:ExcelParser.kt$ExcelParser$5</ID>
+    <ID>MagicNumber:ExcelParser.kt$ExcelParser$60</ID>
+    <ID>MagicNumber:ExcelParser.kt$ExcelParser$61</ID>
+    <ID>MagicNumber:ExcelParser.kt$ExcelParser$90</ID>
+    <ID>MagicNumber:Formatters.kt$Formatters$10</ID>
+    <ID>MagicNumber:Formatters.kt$Formatters$11</ID>
+    <ID>MagicNumber:Formatters.kt$Formatters$12</ID>
+    <ID>MagicNumber:Formatters.kt$Formatters$13</ID>
+    <ID>MagicNumber:Formatters.kt$Formatters$24</ID>
+    <ID>MagicNumber:Formatters.kt$Formatters$24L</ID>
+    <ID>MagicNumber:Formatters.kt$Formatters$3_600_000</ID>
+    <ID>MagicNumber:Formatters.kt$Formatters$60</ID>
+    <ID>MagicNumber:Formatters.kt$Formatters$60000L</ID>
+    <ID>MagicNumber:Formatters.kt$Formatters$60L</ID>
+    <ID>MagicNumber:Formatters.kt$Formatters$60_000</ID>
+    <ID>MagicNumber:Formatters.kt$Formatters$60_000L</ID>
+    <ID>MagicNumber:Formatters.kt$Formatters$7</ID>
+    <ID>MagicNumber:Formatters.kt$Formatters$86_400_000</ID>
+    <ID>MagicNumber:Formatters.kt$Formatters$86_400_000L</ID>
+    <ID>MagicNumber:MainActivity.kt$0xFF169B76</ID>
+    <ID>MagicNumber:MainActivity.kt$0xFF1F7A4A</ID>
+    <ID>MagicNumber:MainActivity.kt$0xFF1F8F4E</ID>
+    <ID>MagicNumber:MainActivity.kt$0xFF1F8F5F</ID>
+    <ID>MagicNumber:MainActivity.kt$0xFF246FA6</ID>
+    <ID>MagicNumber:MainActivity.kt$0xFF2E8B57</ID>
+    <ID>MagicNumber:MainActivity.kt$0xFF2E8BCF</ID>
+    <ID>MagicNumber:MainActivity.kt$0xFF2F6FDB</ID>
+    <ID>MagicNumber:MainActivity.kt$0xFF2F7FD8</ID>
+    <ID>MagicNumber:MainActivity.kt$0xFF38A98A</ID>
+    <ID>MagicNumber:MainActivity.kt$0xFF43B97A</ID>
+    <ID>MagicNumber:MainActivity.kt$0xFF4CAF7A</ID>
+    <ID>MagicNumber:MainActivity.kt$0xFF4F8BFF</ID>
+    <ID>MagicNumber:MainActivity.kt$0xFF60756B</ID>
+    <ID>MagicNumber:MainActivity.kt$0xFFB26A00</ID>
+    <ID>MagicNumber:MainActivity.kt$0xFFB86A00</ID>
+    <ID>MagicNumber:MainActivity.kt$0xFFC93D39</ID>
+    <ID>MagicNumber:MainActivity.kt$0xFFC9DDD6</ID>
+    <ID>MagicNumber:MainActivity.kt$0xFFD45A2A</ID>
+    <ID>MagicNumber:MainActivity.kt$0xFFD7E8E2</ID>
+    <ID>MagicNumber:MainActivity.kt$0xFFD9534F</ID>
+    <ID>MagicNumber:MainActivity.kt$0xFFE07A3A</ID>
+    <ID>MagicNumber:MainActivity.kt$0xFFE0A04A</ID>
+    <ID>MagicNumber:MainActivity.kt$0xFFE35D5D</ID>
+    <ID>MagicNumber:MainActivity.kt$0xFFE45A5A</ID>
+    <ID>MagicNumber:MainActivity.kt$1.4f</ID>
+    <ID>MagicNumber:MainActivity.kt$10</ID>
+    <ID>MagicNumber:MainActivity.kt$100</ID>
+    <ID>MagicNumber:MainActivity.kt$1000</ID>
+    <ID>MagicNumber:MainActivity.kt$1000L</ID>
+    <ID>MagicNumber:MainActivity.kt$14</ID>
+    <ID>MagicNumber:MainActivity.kt$15</ID>
+    <ID>MagicNumber:MainActivity.kt$24</ID>
+    <ID>MagicNumber:MainActivity.kt$24L</ID>
+    <ID>MagicNumber:MainActivity.kt$3</ID>
+    <ID>MagicNumber:MainActivity.kt$365</ID>
+    <ID>MagicNumber:MainActivity.kt$3L</ID>
+    <ID>MagicNumber:MainActivity.kt$4</ID>
+    <ID>MagicNumber:MainActivity.kt$5</ID>
+    <ID>MagicNumber:MainActivity.kt$60</ID>
+    <ID>MagicNumber:MainActivity.kt$60L</ID>
+    <ID>MagicNumber:MainActivity.kt$7</ID>
+    <ID>MagicNumber:MainActivity.kt$700</ID>
+    <ID>MagicNumber:MainActivity.kt$7L</ID>
+    <ID>MagicNumber:MainActivity.kt$8</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$3000L</ID>
+    <ID>MagicNumber:MainActivity.kt$MainActivity$33</ID>
+    <ID>MagicNumber:MainViewModel.kt$MainViewModel$3</ID>
+    <ID>MagicNumber:MainViewModel.kt$MainViewModel$4</ID>
+    <ID>MagicNumber:MainViewModel.kt$MainViewModel$5</ID>
+    <ID>MagicNumber:MainViewModel.kt$MainViewModel$5_000</ID>
+    <ID>MagicNumber:MainViewModel.kt$MainViewModel$6</ID>
+    <ID>MagicNumber:Money.kt$MoneyFormat$100</ID>
+    <ID>MagicNumber:Money.kt$MoneyFormat$50</ID>
+    <ID>MagicNumber:Theme.kt$0xFF00382A</ID>
+    <ID>MagicNumber:Theme.kt$0xFF063A2A</ID>
+    <ID>MagicNumber:Theme.kt$0xFF082E66</ID>
+    <ID>MagicNumber:Theme.kt$0xFF0B6A4D</ID>
+    <ID>MagicNumber:Theme.kt$0xFF0F1514</ID>
+    <ID>MagicNumber:Theme.kt$0xFF0F4D38</ID>
+    <ID>MagicNumber:Theme.kt$0xFF0F5FCC</ID>
+    <ID>MagicNumber:Theme.kt$0xFF101817</ID>
+    <ID>MagicNumber:Theme.kt$0xFF123A75</ID>
+    <ID>MagicNumber:Theme.kt$0xFF145243</ID>
+    <ID>MagicNumber:Theme.kt$0xFF151D1B</ID>
+    <ID>MagicNumber:Theme.kt$0xFF163A78</ID>
+    <ID>MagicNumber:Theme.kt$0xFF18212B</ID>
+    <ID>MagicNumber:Theme.kt$0xFF182321</ID>
+    <ID>MagicNumber:Theme.kt$0xFF1F8F6A</ID>
+    <ID>MagicNumber:Theme.kt$0xFF24302D</ID>
+    <ID>MagicNumber:Theme.kt$0xFF27406B</ID>
+    <ID>MagicNumber:Theme.kt$0xFF2F3E3A</ID>
+    <ID>MagicNumber:Theme.kt$0xFF2F6FDB</ID>
+    <ID>MagicNumber:Theme.kt$0xFF3D2A00</ID>
+    <ID>MagicNumber:Theme.kt$0xFF455552</ID>
+    <ID>MagicNumber:Theme.kt$0xFF465466</ID>
+    <ID>MagicNumber:Theme.kt$0xFF5A1110</ID>
+    <ID>MagicNumber:Theme.kt$0xFF5A3300</ID>
+    <ID>MagicNumber:Theme.kt$0xFF5A430F</ID>
+    <ID>MagicNumber:Theme.kt$0xFF5FD6B0</ID>
+    <ID>MagicNumber:Theme.kt$0xFF6A4300</ID>
+    <ID>MagicNumber:Theme.kt$0xFF6F827B</ID>
+    <ID>MagicNumber:Theme.kt$0xFF7E948C</ID>
+    <ID>MagicNumber:Theme.kt$0xFF8AB4FF</ID>
+    <ID>MagicNumber:Theme.kt$0xFF9FB2AA</ID>
+    <ID>MagicNumber:Theme.kt$0xFFA7B7CA</ID>
+    <ID>MagicNumber:Theme.kt$0xFFB86A00</ID>
+    <ID>MagicNumber:Theme.kt$0xFFB9C8C2</ID>
+    <ID>MagicNumber:Theme.kt$0xFFC93D39</ID>
+    <ID>MagicNumber:Theme.kt$0xFFCFEFE2</ID>
+    <ID>MagicNumber:Theme.kt$0xFFCFFAE9</ID>
+    <ID>MagicNumber:Theme.kt$0xFFD6E7FF</ID>
+    <ID>MagicNumber:Theme.kt$0xFFD8F3E8</ID>
+    <ID>MagicNumber:Theme.kt$0xFFD9534F</ID>
+    <ID>MagicNumber:Theme.kt$0xFFDCE9FF</ID>
+    <ID>MagicNumber:Theme.kt$0xFFDDF5EC</ID>
+    <ID>MagicNumber:Theme.kt$0xFFE3ECFF</ID>
+    <ID>MagicNumber:Theme.kt$0xFFE4ECE9</ID>
+    <ID>MagicNumber:Theme.kt$0xFFE59A2E</ID>
+    <ID>MagicNumber:Theme.kt$0xFFE6EEEA</ID>
+    <ID>MagicNumber:Theme.kt$0xFFEAF0F7</ID>
+    <ID>MagicNumber:Theme.kt$0xFFEAF1EE</ID>
+    <ID>MagicNumber:Theme.kt$0xFFF2C36B</ID>
+    <ID>MagicNumber:Theme.kt$0xFFF5F8FC</ID>
+    <ID>MagicNumber:Theme.kt$0xFFF6FAF8</ID>
+    <ID>MagicNumber:Theme.kt$0xFFF7FAF8</ID>
+    <ID>MagicNumber:Theme.kt$0xFFFF8A84</ID>
+    <ID>MagicNumber:Theme.kt$0xFFFFE6BF</ID>
+    <ID>MagicNumber:Theme.kt$0xFFFFE7B8</ID>
+    <ID>MagicNumber:Theme.kt$0xFFFFF2D9</ID>
+    <ID>MagicNumber:Theme.kt$0xFFFFFFFF</ID>
+    <ID>MagicNumber:UpdateChecker.kt$UpdateChecker$100</ID>
+    <ID>MagicNumber:UpdateChecker.kt$UpdateChecker$15000</ID>
+    <ID>MagicNumber:UpdateChecker.kt$UpdateChecker$200</ID>
+    <ID>MagicNumber:UpdateChecker.kt$UpdateChecker$20000</ID>
+    <ID>MagicNumber:UpdateChecker.kt$UpdateChecker$299</ID>
+    <ID>MagicNumber:UpdateChecker.kt$UpdateChecker$500</ID>
+    <ID>MagicNumber:UpdateChecker.kt$UpdateChecker$60000</ID>
+    <ID>MagicNumber:UpdateChecker.kt$UpdateChecker$8192</ID>
+    <ID>MatchingDeclarationName:BackupManagerTest.kt$BackupManagerParseTest</ID>
+    <ID>MatchingDeclarationName:Theme.kt$AppThemeMode</ID>
+    <ID>MaxLineLength:AppDatabase.kt$AppDatabase.Companion.&lt;no name provided&gt;$db.execSQL("CREATE INDEX IF NOT EXISTS `index_import_history_importedAt` ON `import_history` (`importedAt`)")</ID>
+    <ID>MaxLineLength:AppDatabase.kt$AppDatabase.Companion.&lt;no name provided&gt;$db.execSQL("CREATE INDEX IF NOT EXISTS `index_payment_allocations_customerNo` ON `payment_allocations` (`customerNo`)")</ID>
+    <ID>MaxLineLength:AppDatabase.kt$AppDatabase.Companion.&lt;no name provided&gt;$db.execSQL("CREATE INDEX IF NOT EXISTS `index_payment_allocations_paymentId` ON `payment_allocations` (`paymentId`)")</ID>
+    <ID>MaxLineLength:AppDatabase.kt$AppDatabase.Companion.&lt;no name provided&gt;$db.execSQL("CREATE INDEX IF NOT EXISTS `index_payment_allocations_snapshotId` ON `payment_allocations` (`snapshotId`)")</ID>
+    <ID>MaxLineLength:AppDatabase.kt$AppDatabase.Companion.&lt;no name provided&gt;$db.execSQL("CREATE INDEX IF NOT EXISTS `index_reminder_events_createdAt` ON `reminder_events` (`createdAt`)")</ID>
+    <ID>MaxLineLength:AppDatabase.kt$AppDatabase.Companion.&lt;no name provided&gt;$db.execSQL("CREATE INDEX IF NOT EXISTS `index_reminder_events_customerNo` ON `reminder_events` (`customerNo`)")</ID>
+    <ID>MaxLineLength:AppDatabase.kt$AppDatabase.Companion.&lt;no name provided&gt;$db.execSQL("CREATE INDEX IF NOT EXISTS `index_report_snapshots_importedAt` ON `report_snapshots` (`importedAt`)")</ID>
+    <ID>MaxLineLength:AppDatabase.kt$AppDatabase.Companion.&lt;no name provided&gt;$db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_report_rows_snapshotId_customerNo` ON `report_rows` (`snapshotId`, `customerNo`)")</ID>
+    <ID>MaxLineLength:BackupManager.kt$BackupManager$if (!root.has("snapshots") || !root.get("snapshots").isJsonArray) return emptyList&lt;ReportSnapshotEntity&gt;() to emptyList()</ID>
+    <ID>MaxLineLength:BackupManager.kt$BackupManager$val hasAnything = parsed.savedCustomers.isNotEmpty() || parsed.snapshots.isNotEmpty() || parsed.payments.isNotEmpty() || parsed.reminders.isNotEmpty() || parsed.promises.isNotEmpty()</ID>
+    <ID>MaxLineLength:BackupManager.kt$BackupManager$val r = gson.fromJson&lt;List&lt;ReportRowEntity&gt;&gt;(obj.getAsJsonArray("rows"), object : TypeToken&lt;List&lt;ReportRowEntity&gt;&gt;() {}.type) ?: emptyList()</ID>
+    <ID>MaxLineLength:BackupManagerTest.kt$BackupManagerParseTest$val json = """[{"customerNo":"C1","customerName":"Acme","city":"BLR","asmName":"A","phoneNumber":"919999999999","lastSentTimestamp":null,"followUpNote":null}]"""</ID>
+    <ID>MaxLineLength:CustomerRepository.kt$CustomerRepository$if (ex != null) inc.copy(lastSentTimestamp = inc.lastSentTimestamp ?: ex.lastSentTimestamp, followUpNote = inc.followUpNote ?: ex.followUpNote) else inc</ID>
+    <ID>MaxLineLength:CustomerRepository.kt$CustomerRepository$if (preview.duplicateCustomerNos &gt; 0) append(", merged ${preview.duplicateCustomerNos} duplicate code(s)")</ID>
+    <ID>MaxLineLength:CustomerRepository.kt$CustomerRepository$invalidCount = preview.issues.count { it.message.startsWith("Invalid amount") || it.message.startsWith("Missing customer number") }</ID>
+    <ID>MaxLineLength:CustomerRepository.kt$CustomerRepository$paymentDao.insertAllocation(PaymentAllocationEntity(paymentId = paymentId, customerNo = payment.customerNo, snapshotId = latest?.id, allocatedPaise = allocated))</ID>
+    <ID>MaxLineLength:CustomerRepository.kt$CustomerRepository$paymentDao.insertAllocation(a.copy(id = 0, paymentId = pid, snapshotId = a.snapshotId?.let { snapshotIdMap[it] }))</ID>
+    <ID>MaxLineLength:CustomerRepository.kt$CustomerRepository$suspend fun getReminderById(id: String): ReminderEventEntity?</ID>
+    <ID>MaxLineLength:CustomerRepository.kt$CustomerRepository$suspend fun latestLaunchedReminder(): ReminderEventEntity?</ID>
+    <ID>MaxLineLength:CustomerRepository.kt$CustomerRepository$suspend fun latestRows(): List&lt;CustomerRow&gt;</ID>
+    <ID>MaxLineLength:CustomerRepository.kt$CustomerRepository$suspend fun paymentsForCustomer(customerNo: String): List&lt;PaymentEntity&gt;</ID>
+    <ID>MaxLineLength:CustomerRepository.kt$CustomerRepository$suspend fun rowsForSnapshot(snapshotId: Long): List&lt;CustomerRow&gt;</ID>
+    <ID>MaxLineLength:CustomerRepository.kt$CustomerRepository$suspend fun saveReminderEvent(event: ReminderEventEntity)</ID>
+    <ID>MaxLineLength:CustomerRepository.kt$CustomerRepository$suspend fun snapshotById(id: Long): ReportSnapshotEntity?</ID>
+    <ID>MaxLineLength:CustomerRepository.kt$CustomerRepository$suspend fun upsertTemplate(entity: MessageTemplateEntity)</ID>
+    <ID>MaxLineLength:CustomerRepository.kt$CustomerRepository$suspend fun validateBackup(text: String): Int</ID>
+    <ID>MaxLineLength:CustomerRepository.kt$CustomerRepository$val hasAnything = parsed.savedCustomers.isNotEmpty() || parsed.snapshots.isNotEmpty() || parsed.payments.isNotEmpty() || parsed.reminders.isNotEmpty() || parsed.promises.isNotEmpty()</ID>
+    <ID>MaxLineLength:CustomerRepository.kt$CustomerRepository$val invalid = preview.issues.count { it.message.startsWith("Invalid amount") || it.message.startsWith("Missing customer number") }</ID>
+    <ID>MaxLineLength:CustomerRepository.kt$CustomerRepository$val paymentId = paymentDao.insert(payment.copy(snapshotId = latest?.id, allocationPaise = allocated, unallocatedPaise = unallocated))</ID>
+    <ID>MaxLineLength:CustomerRepository.kt$CustomerRepository$val rows = parsed.snapshotRows.filter { it.snapshotId == oldId }.map { it.copy(id = 0, snapshotId = newId) }</ID>
+    <ID>MaxLineLength:CustomerRepository.kt$RestoreResult</ID>
+    <ID>MaxLineLength:CustomerRow.kt$CustomerRow$val overdue31PlusPaise: Long get() = Paise(due31To45Paise).plus(Paise(due46To60Paise)).plus(Paise(due61To90Paise)).plus(Paise(dueAbove90Paise)).value</ID>
+    <ID>MaxLineLength:Daos.kt$PaymentDao$@Query("SELECT * FROM payment_allocations WHERE customerNo = :customerNo AND snapshotId = :snapshotId AND reversedAt IS NULL")</ID>
+    <ID>MaxLineLength:Daos.kt$PaymentDao$@Query("SELECT COUNT(*) FROM payments WHERE customerNo=:customerNo AND amountPaise=:amountPaise AND paidAt=:paidAt AND reversedAt IS NULL")</ID>
+    <ID>MaxLineLength:Daos.kt$PaymentDao$@Query("UPDATE payment_allocations SET reversedAt=:at, reversalReason=:reason WHERE paymentId=:paymentId AND reversedAt IS NULL")</ID>
+    <ID>MaxLineLength:Daos.kt$ReminderDao$@Query("SELECT * FROM reminder_events WHERE status = 'WHATSAPP_LAUNCHED' ORDER BY updatedAt DESC, createdAt DESC LIMIT 1")</ID>
+    <ID>MaxLineLength:Daos.kt$ReportDao$@Query("SELECT * FROM report_rows WHERE snapshotId = (SELECT id FROM report_snapshots ORDER BY importedAt DESC LIMIT 1) ORDER BY customerName COLLATE NOCASE, customerNo")</ID>
+    <ID>MaxLineLength:ExcelParser.kt$ExcelParser$Buckets</ID>
+    <ID>MaxLineLength:ExcelParser.kt$ExcelParser$if (name.equals("total", ignoreCase = true) || name.equals("grand total", ignoreCase = true)) continue</ID>
+    <ID>MaxLineLength:ExcelParserMappingTest.kt$ExcelParserMappingTest$val headers = listOf("Cust No", "Party Name", "0to15", "16 to 30", "31_45", "46-60", "61 - 90", "90+", "Total Due")</ID>
+    <ID>MaxLineLength:Formatters.kt$Formatters$fun isSentToday(lastSentTimestamp: Long?, now: Long = System.currentTimeMillis()): Boolean</ID>
+    <ID>MaxLineLength:MainActivity.kt$"${Formatters.dateOnly(pay.paidAt)} • ${Formatters.inrPaise(pay.amountPaise)} • ${pay.method}${if (rev) " (reversed)" else ""}"</ID>
+    <ID>MaxLineLength:MainActivity.kt$"Header row: ${preview.headerRowIndex + 1} • Valid customers: ${preview.rows.size} • Rows read: ${preview.totalRowsRead}"</ID>
+    <ID>MaxLineLength:MainActivity.kt$"amount" -&gt; list.sortedWith(compareByDescending&lt;DueCustomer&gt; { it.row.totalOutstandingPaise }.thenBy { it.row.customerName.lowercase() })</ID>
+    <ID>MaxLineLength:MainActivity.kt$"last_sent" -&gt; list.sortedWith(compareBy&lt;DueCustomer&gt; { it.saved?.lastSentTimestamp ?: Long.MAX_VALUE }.thenByDescending { it.row.totalOutstandingPaise })</ID>
+    <ID>MaxLineLength:MainActivity.kt$"overdue" -&gt; list.sortedWith(compareByDescending&lt;DueCustomer&gt; { it.row.overdue31PlusPaise }.thenByDescending { it.row.dueAbove90Paise }.thenBy { it.row.customerName.lowercase() })</ID>
+    <ID>MaxLineLength:MainActivity.kt$.</ID>
+    <ID>MaxLineLength:MainActivity.kt$AllCustomerCard(row = row, saved = saved, onPickContact = { pendingPickRow = row; runCatching { contactPicker.launch(Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI)) }.onFailure { Toast.makeText(context, "Could not open contacts.", Toast.LENGTH_SHORT).show() } }, onManualPhone = { vm.openManualPhone(row) }, onRemove = { pendingDelete = row }, onCopyPhone = { saved?.phoneNumber?.let { clipboard.setText(AnnotatedString(Formatters.displayPhone(it))); Toast.makeText(context, "Number copied", Toast.LENGTH_SHORT).show() } }, onCall = { saved?.phoneNumber?.let { dialNumber(context, it) } })</ID>
+    <ID>MaxLineLength:MainActivity.kt$AmountMini("Total", row.totalOutstandingPaise, Modifier.weight(1f), MaterialTheme.colorScheme.secondary)</ID>
+    <ID>MaxLineLength:MainActivity.kt$BigStatTile("0–30 Days\nNot due yet", Formatters.inrPaise(totalNotDue), Color(0xFF4CAF7A).copy(alpha=0.12f), Color(0xFF4CAF7A), Modifier.weight(1f))</ID>
+    <ID>MaxLineLength:MainActivity.kt$BigStatTile("31+ Days\nOverdue", Formatters.inrPaise(totalOverdue), Color(0xFFE35D5D).copy(alpha=0.10f), Color(0xFFE35D5D), Modifier.weight(1f))</ID>
+    <ID>MaxLineLength:MainActivity.kt$BigStatTile("90+ Urgent\nCustomers", above90Customers.toString(), Color(0xFFD9534F).copy(alpha=0.10f), Color(0xFFC93D39), Modifier.weight(1f))</ID>
+    <ID>MaxLineLength:MainActivity.kt$BigStatTile("Overdue\n31+ Amount", Formatters.inrPaise(totalOverdue), Color(0xFFE07A3A).copy(alpha=0.10f), Color(0xFFD45A2A), Modifier.weight(1f))</ID>
+    <ID>MaxLineLength:MainActivity.kt$BigStatTile("Overdue\nCustomers", overdueCustomers.toString(), Color(0xFFE35D5D).copy(alpha=0.10f), Color(0xFFE35D5D), Modifier.weight(1f))</ID>
+    <ID>MaxLineLength:MainActivity.kt$BigStatTile("Recorded\nPayments", Formatters.inrPaise(paymentsTotal), Color(0xFF4CAF7A).copy(alpha=0.12f), Color(0xFF2E8B57), Modifier.weight(1f))</ID>
+    <ID>MaxLineLength:MainActivity.kt$BigStatTile("Reminders\nToday", remindersToday.toString(), MaterialTheme.colorScheme.tertiaryContainer.copy(alpha=0.45f), Color(0xFFB86A00), Modifier.weight(1f))</ID>
+    <ID>MaxLineLength:MainActivity.kt$BigStatTile("Sent Today", "$sentToday / $totalCustomers", MaterialTheme.colorScheme.tertiaryContainer.copy(alpha=0.45f), Color(0xFFE0A04A), Modifier.weight(1f))</ID>
+    <ID>MaxLineLength:MainActivity.kt$BigStatTile("Total\nCustomers", rows.size.toString(), MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.secondary, Modifier.weight(1f))</ID>
+    <ID>MaxLineLength:MainActivity.kt$BigStatTile("Total\nOutstanding", Formatters.inrPaise(totalOutstanding), Color(0xFF4F8BFF).copy(alpha=0.10f), Color(0xFF4F8BFF), Modifier.weight(1f))</ID>
+    <ID>MaxLineLength:MainActivity.kt$Button(onClick = onUpload, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) { Icon(Icons.Default.UploadFile,null); Spacer(Modifier.width(8.dp)); Text("Import Excel report") }</ID>
+    <ID>MaxLineLength:MainActivity.kt$Card</ID>
+    <ID>MaxLineLength:MainActivity.kt$Column</ID>
+    <ID>MaxLineLength:MainActivity.kt$Column(Modifier.weight(1f)) { Text("Customers", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold); Text("Saved $savedCount of $totalCount numbers", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }</ID>
+    <ID>MaxLineLength:MainActivity.kt$Column(Modifier.weight(1f)) { Text(r.customerName, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium); Text(r.customerNo, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }</ID>
+    <ID>MaxLineLength:MainActivity.kt$DropdownMenu</ID>
+    <ID>MaxLineLength:MainActivity.kt$DropdownMenuItem(text = { Text("Edit number") }, onClick = { menuOpen = false; onManualPhone() })</ID>
+    <ID>MaxLineLength:MainActivity.kt$DropdownMenuItem(text = { Text("Not mapped") }, onClick = { expanded = false; onSelected("Not mapped") })</ID>
+    <ID>MaxLineLength:MainActivity.kt$DropdownMenuItem(text = { Text("Remove", color = MaterialTheme.colorScheme.error) }, onClick = { menuOpen = false; onRemove() })</ID>
+    <ID>MaxLineLength:MainActivity.kt$DropdownMenuItem(text = { Text(label) }, onClick = { reminderCooldownDays = d.toString(); appPrefs.reminderCooldownDays = d; cooldownExpanded = false })</ID>
+    <ID>MaxLineLength:MainActivity.kt$DropdownMenuItem(text = { Text(option, maxLines = 1, overflow = TextOverflow.Ellipsis) }, onClick = { onSelect(option); expanded = false })</ID>
+    <ID>MaxLineLength:MainActivity.kt$ExposedDropdownMenuBox</ID>
+    <ID>MaxLineLength:MainActivity.kt$FilterDropdown("ASM", state.asmFilter, asms, vm::onAsmFilterChange, Modifier.weight(1f))</ID>
+    <ID>MaxLineLength:MainActivity.kt$FilterDropdown("City", state.cityFilter, cities, vm::onCityFilterChange, Modifier.weight(1f))</ID>
+    <ID>MaxLineLength:MainActivity.kt$FlowRow</ID>
+    <ID>MaxLineLength:MainActivity.kt$Icon(Icons.Default.Edit, contentDescription = "Type number", tint = MaterialTheme.colorScheme.onSurfaceVariant)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Icon(Icons.Default.Search, contentDescription = null, tint = Color(0xFF60756B), modifier = Modifier.size(28.dp))</ID>
+    <ID>MaxLineLength:MainActivity.kt$Icon(Icons.Default.UploadFile, contentDescription = null)</ID>
+    <ID>MaxLineLength:MainActivity.kt$IconButton(onClick = { showSearchField = !showSearchField; if (!showSearchField) reminderSearch = "" }) { Icon(Icons.Default.Search, contentDescription = "Search", tint = MaterialTheme.colorScheme.onTertiary) }</ID>
+    <ID>MaxLineLength:MainActivity.kt$InfoLine("Above 90", Formatters.inrPaise(r.dueAbove90Paise), valueColor = if (r.dueAbove90Paise&gt;0L) Color(0xFFC93D39) else MaterialTheme.colorScheme.onSurface)</ID>
+    <ID>MaxLineLength:MainActivity.kt$InfoLine("Collected (this report)", Formatters.inrPaise(activeLedger.collectedAgainstLatestPaise), valueColor = Color(0xFF2E8B57))</ID>
+    <ID>MaxLineLength:MainActivity.kt$InfoLine("Mobile", Formatters.displayPhone(pending.pickedPhone), valueColor = MaterialTheme.colorScheme.primary)</ID>
+    <ID>MaxLineLength:MainActivity.kt$InfoLine("Total Outstanding", Formatters.inrPaise(r.totalOutstandingPaise), valueColor = Color(0xFF2F6FDB))</ID>
+    <ID>MaxLineLength:MainActivity.kt$LinearProgressIndicator(progress = { downloadProgress / 100f }, modifier = Modifier.fillMaxWidth())</ID>
+    <ID>MaxLineLength:MainActivity.kt$MappingRow("Total outstanding", headers, mapping.totalOutstanding) { onMappingChange(mapping.copy(totalOutstanding = it)) }</ID>
+    <ID>MaxLineLength:MainActivity.kt$OutlinedTextField(value = amount, onValueChange = { amount = it }, label = { Text("Amount (₹)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))</ID>
+    <ID>MaxLineLength:MainActivity.kt$OutlinedTextField(value = amount, onValueChange = { amount = it }, label = { Text("Promised amount (₹)") }, singleLine = true)</ID>
+    <ID>MaxLineLength:MainActivity.kt$OutlinedTextField(value = cooldownLabel, onValueChange = {}, readOnly = true, label = { Text("Reminder cooldown") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = cooldownExpanded) }, modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(14.dp))</ID>
+    <ID>MaxLineLength:MainActivity.kt$OutlinedTextField(value = days, onValueChange = { days = it.filter { c -&gt; c.isDigit() }.take(3) }, label = { Text("Due in days") }, singleLine = true)</ID>
+    <ID>MaxLineLength:MainActivity.kt$OutlinedTextField(value = method, onValueChange = { method = it }, label = { Text("Method") }, singleLine = true)</ID>
+    <ID>MaxLineLength:MainActivity.kt$OutlinedTextField(value = reference, onValueChange = { reference = it }, label = { Text("Reference (optional)") }, singleLine = true)</ID>
+    <ID>MaxLineLength:MainActivity.kt$OutlinedTextField(value = remark, onValueChange = { remark = it }, label = { Text("Remark (optional)") })</ID>
+    <ID>MaxLineLength:MainActivity.kt$OutlinedTextField(value = reminderSearch, onValueChange = { reminderSearch = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(14.dp), placeholder = { Text("Search name / code") }, leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) }, trailingIcon = { if (reminderSearch.isNotBlank()) IconButton(onClick = { reminderSearch = "" }) { Icon(Icons.Default.Clear, contentDescription = "Clear") } else IconButton(onClick = { showSearchField = false; reminderSearch = "" }) { Icon(Icons.Default.Close, contentDescription = "Close") } })</ID>
+    <ID>MaxLineLength:MainActivity.kt$OutlinedTextField(value = selectedLabel, onValueChange = {}, readOnly = true, label = { Text("Due period") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) }, modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(14.dp))</ID>
+    <ID>MaxLineLength:MainActivity.kt$OutlinedTextField(value = sortLabel, onValueChange = {}, readOnly = true, label = { Text("Sort by") }, trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = sortExpanded) }, modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(14.dp))</ID>
+    <ID>MaxLineLength:MainActivity.kt$OutlinedTextField(value = state.searchQuery, onValueChange = vm::onSearchQueryChange, modifier = Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(12.dp), placeholder = { Text("Search name or code") }, leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) }, trailingIcon = { if (state.searchQuery.isNotBlank()) IconButton(onClick = { vm.onSearchQueryChange("") }) { Icon(Icons.Default.Clear, contentDescription = "Clear") } })</ID>
+    <ID>MaxLineLength:MainActivity.kt$PaymentDialog</ID>
+    <ID>MaxLineLength:MainActivity.kt$PromiseDialog</ID>
+    <ID>MaxLineLength:MainActivity.kt$Row</ID>
+    <ID>MaxLineLength:MainActivity.kt$SettingsAction("Clear loaded report", "Remove current report view. Saved numbers and history stay safe.", onClearReport)</ID>
+    <ID>MaxLineLength:MainActivity.kt$SettingsAction("Export full backup (recommended)", "Numbers, report snapshots, payments, reminders, promises, import history", onExportFull)</ID>
+    <ID>MaxLineLength:MainActivity.kt$SummaryTiles(selectedTotalNotDue, selectedTotalOverdue, selectedTotalOutstanding, selectedSentToday, filteredReminders.size)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Surface</ID>
+    <ID>MaxLineLength:MainActivity.kt$Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(10.dp)) { Text("${if (totalCount==0) 0 else (savedCount*100/totalCount)}%", modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer) }</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text("$overdueCount overdue • $dueTodayCount today", style = MaterialTheme.typography.labelSmall, color = if (overdueCount &gt; 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text("${Formatters.dateOnly(p.dueDate)} • ${p.status}${if (overdue) " • OVERDUE" else ""}", style = MaterialTheme.typography.bodySmall, color = if (overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text("${Formatters.dateTime(e.updatedAt)} • ${Formatters.inrPaise(e.amountPaise)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text("${Formatters.dateTime(p.paidAt)} • ${p.method}${if (reversed) " • REVERSED" else ""}", style = MaterialTheme.typography.bodySmall, color = if (reversed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text("${Formatters.dateTime(s.importedAt)} • ${s.rowCount} rows • ${Formatters.inrPaise(s.totalOutstandingPaise)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text("${e.customerName} • ${e.status}", fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text("${pendingSendItem.row.customerName} (${pendingSendItem.row.customerNo})", fontWeight = FontWeight.SemiBold)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text("${row.city.ifBlank { "-" }} • ${row.asmName.ifBlank { "-" }}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text("Above 90: ${Formatters.inrPaise(row.dueAbove90Paise)}", style = MaterialTheme.typography.labelSmall, color = Color(0xFFC93D39), fontWeight = FontWeight.Bold)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text("Advance/credit balance from payments.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text("Beneficiary: ${r.beneficiaryName.ifBlank { "-" }}", style = MaterialTheme.typography.bodySmall)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text("Change: ${if (delta &gt;= 0) "+" else "-"}${Formatters.inrPaise(kotlin.math.abs(delta))}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = if (delta &gt; 0) Color(0xFFC93D39) else Color(0xFF2E8B57))</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text("City: ${r.city.ifBlank { "-" }} • ASM: ${r.asmName.ifBlank { "-" }}", style = MaterialTheme.typography.bodySmall)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text("Code: ${row.customerNo}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text("Compared: ${prev.fileName ?: "Previous"} → ${latest.fileName ?: "Latest"}", style = MaterialTheme.typography.bodySmall)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text("Current outstanding ($scopeLabel)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text("Current: ${Formatters.inrPaise(latest.totalOutstandingPaise)}", style = MaterialTheme.typography.bodySmall)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text("Download and install the latest signed release from GitHub.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text("Duplicate codes merged: ${preview.duplicateCustomerNos}", color = Color(0xFFB26A00), style = MaterialTheme.typography.bodySmall)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text("Import saves a new report snapshot. Existing numbers, payments and history are kept.", style = MaterialTheme.typography.bodySmall)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text("Latest report comparison", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text("Latest: v${info.latestVersion}", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text("Mobile: ${Formatters.displayPhone(saved!!.phoneNumber)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text("No contacts selected yet. Tap Choose contacts, or use My contacts to see only saved numbers.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text("No matching contacts.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text("No mobile number saved. Add in Add Numbers tab.", modifier = Modifier.padding(8.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text("No number", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text("Number: ${Formatters.displayPhone(phone ?: "")}", color = MaterialTheme.colorScheme.onSurfaceVariant)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text("Outstanding: ${Formatters.inrPaise(row.totalOutstandingPaise)}", style = MaterialTheme.typography.bodySmall)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text("Please check details before saving.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text("Please wait...", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text("Previous: ${Formatters.inrPaise(prev.totalOutstandingPaise)}", style = MaterialTheme.typography.bodySmall)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text("Privacy: data stays on device. No server upload. WhatsApp opens only when you tap Send.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text("Promise to pay / follow-ups", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text("Reverse", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text("Saved numbers: $savedCount • Snapshots: ${state.snapshots.size} • Payments: ${state.payments.size}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text("Send WhatsApp Message", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text("Showing $scopeLabel • ${rows.size} of ${state.reportRows.size} customers", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text("Smart Collections", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onPrimaryContainer)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text("The payment is kept for audit but excluded from collected totals and balances.", style = MaterialTheme.typography.bodySmall)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text("This compares imported report totals (not a payment record).", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text("Top overdue customers ($scopeLabel)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text("Use template format or a report with clear headers. You can map columns during import.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp))</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text("Warnings / issues:", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text("WhatsApp will open. You press Send there.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text("•", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text(Formatters.displayPhone(saved!!.phoneNumber), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold, maxLines = 1)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text(Formatters.inrPaise(p.amountPaise), fontWeight = FontWeight.Bold, color = if (reversed) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF2E8B57))</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text(Formatters.inrPaise(primaryAmount), style = MaterialTheme.typography.titleSmall, color = primaryColor, fontWeight = FontWeight.ExtraBold)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text(Formatters.inrPaise(r.overdue31PlusPaise), color = Color(0xFFC93D39), fontWeight = FontWeight.Bold)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text(Formatters.inrPaise(row.totalOutstandingPaise), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text(Formatters.inrPaise(totalOutstanding), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onPrimaryContainer)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text(Formatters.inrPaise(value), style = MaterialTheme.typography.titleSmall, color = if (value &gt; 0L) color else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha=0.8f), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text(if (c != null) "Import $c numbers? This will merge/update existing saved numbers." else "Import this backup? This will merge/update existing saved numbers.")</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text(if (latest != null) "Latest report: ${latest.fileName ?: "Report"} • ${Formatters.dateTime(latest.importedAt)}" else "No report imported yet", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text(if (normalized != null) "Will save as: ${Formatters.displayPhone(normalized)}" else "Enter 10-digit mobile number")</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text(label, modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp), style = MaterialTheme.typography.labelMedium, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text(label, modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp), style = MaterialTheme.typography.labelMedium, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text(label, modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp), style = MaterialTheme.typography.labelMedium, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Medium)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text(message, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text(mode.label, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, modifier = Modifier.weight(1f))</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text(msg, modifier = Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text(p.customerName, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text(primaryLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text(row.customerName, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text(row.customerName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text(row.customerName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text(row.customerNo, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)</ID>
+    <ID>MaxLineLength:MainActivity.kt$Text(value, style = MaterialTheme.typography.headlineSmall, color = fg, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)</ID>
+    <ID>MaxLineLength:MainActivity.kt$TextButton</ID>
+    <ID>MaxLineLength:MainActivity.kt$TextButton(onClick = onDetails, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp), modifier = Modifier.height(32.dp)) { Text("Details", style = MaterialTheme.typography.labelMedium) }</ID>
+    <ID>MaxLineLength:MainActivity.kt$TextButton(onClick = { onSelectAll(matching.map { it.customerNo }) }) { Text("Select all shown") }</ID>
+    <ID>MaxLineLength:MainActivity.kt$TextButton(onClick = { onUpdatePromiseStatus(p.id, "BROKEN") }) { Text("Broken", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error) }</ID>
+    <ID>MaxLineLength:MainActivity.kt$TextButton(onClick = { onUpdatePromiseStatus(p.id, "KEPT") }) { Text("Kept", style = MaterialTheme.typography.labelSmall) }</ID>
+    <ID>MaxLineLength:MainActivity.kt$TextButton(onClick = { selectedDetail = null; showPaymentDialogFor = detailItem.row }) { Text("Payment") }</ID>
+    <ID>MaxLineLength:MainActivity.kt$TextButton(onClick = { selectedDetail = null; showPromiseDialogFor = detailItem.row }) { Text("Promise") }</ID>
+    <ID>MaxLineLength:MainActivity.kt$Toast.makeText(context, "Allow app installs for Duesy, then try again.", Toast.LENGTH_LONG).show()</ID>
+    <ID>MaxLineLength:MainActivity.kt$Toast.makeText(context, "App is up to date (v${BuildConfig.VERSION_NAME})", Toast.LENGTH_SHORT).show()</ID>
+    <ID>MaxLineLength:MainActivity.kt$Toast.makeText(context, "Update failed: ${e.message ?: "unknown error"}", Toast.LENGTH_LONG).show()</ID>
+    <ID>MaxLineLength:MainActivity.kt$Toast.makeText(context, "WhatsApp opened. Confirm send when you return.", Toast.LENGTH_SHORT).show()</ID>
+    <ID>MaxLineLength:MainActivity.kt$border = androidx.compose.foundation.BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.35f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))</ID>
+    <ID>MaxLineLength:MainActivity.kt$border = androidx.compose.foundation.BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary.copy(alpha=0.4f) else MaterialTheme.colorScheme.outline.copy(alpha=0.2f))</ID>
+    <ID>MaxLineLength:MainActivity.kt$color = if (it.blocking) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant</ID>
+    <ID>MaxLineLength:MainActivity.kt$color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)</ID>
+    <ID>MaxLineLength:MainActivity.kt$color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha=0.45f)</ID>
+    <ID>MaxLineLength:MainActivity.kt$confirmButton = { Button(onClick = { showBackupReminder = false; exportBackupNow("due_whatsapp_backup_${SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())}.json") }) { Text("Backup now") } }</ID>
+    <ID>MaxLineLength:MainActivity.kt$confirmButton = { Button(onClick = { showClearReportConfirm = false; vm.clearLoadedReport() }) { Text("Clear report") } }</ID>
+    <ID>MaxLineLength:MainActivity.kt$confirmButton = { Button(onClick = { val p = parsed ?: return@Button; onSave(p.value, method.ifBlank { "Cash" }, reference.ifBlank { null }, note.ifBlank { null }, System.currentTimeMillis()) }, enabled = parsed != null &amp;&amp; parsed.value &gt; 0) { Text("Save") } }</ID>
+    <ID>MaxLineLength:MainActivity.kt$confirmButton = { Button(onClick = { val p = parsed ?: return@Button; val d = daysInt ?: 0; val due = System.currentTimeMillis() + d.coerceAtLeast(0) * 86_400_000L; onSave(p.value, due, remark.ifBlank { null }) }, enabled = parsed != null &amp;&amp; parsed.value &gt; 0 &amp;&amp; daysInt != null) { Text("Save") } }</ID>
+    <ID>MaxLineLength:MainActivity.kt$confirmButton = { Button(onClick = { vm.confirmImportPreview() }, enabled = preview.rows.isNotEmpty()) { Text("Import") } }</ID>
+    <ID>MaxLineLength:MainActivity.kt$confirmButton = { Button(onClick = { vm.markReminderConfirmed(confirmReminderId); pendingReminderAttemptId = null; showReminderConfirmFor = null; Toast.makeText(context, "Marked as sent.", Toast.LENGTH_SHORT).show() }) { Text("Yes, sent") } }</ID>
+    <ID>MaxLineLength:MainActivity.kt$confirmButton = { Button(onClick = { vm.removeDedicated(del.customerNo); pendingDelete = null }) { Text("Remove") } }</ID>
+    <ID>MaxLineLength:MainActivity.kt$confirmButton = { TextButton(onClick = { showAbout = false; checkUpdates(manual = true) }) { Text("Check Update") } }</ID>
+    <ID>MaxLineLength:MainActivity.kt$context.contentResolver.query(contactUri, arrayOf(ContactsContract.Contacts._ID), null, null, null)</ID>
+    <ID>MaxLineLength:MainActivity.kt$dismissButton = { TextButton(onClick = { pendingImportUri = null; pendingImportCount = null }) { Text("Cancel") } }</ID>
+    <ID>MaxLineLength:MainActivity.kt$dismissButton = { TextButton(onClick = { vm.markReminderNotSent(confirmReminderId); pendingReminderAttemptId = null; showReminderConfirmFor = null }) { Text("Not sent") } }</ID>
+    <ID>MaxLineLength:MainActivity.kt$else</ID>
+    <ID>MaxLineLength:MainActivity.kt$else -&gt; list.sortedWith(compareBy&lt;DueCustomer&gt; { it.row.customerName.trim().lowercase() }.thenBy { it.row.customerNo.lowercase() })</ID>
+    <ID>MaxLineLength:MainActivity.kt$icon = { Icon(Icons.Default.DeleteOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error) }</ID>
+    <ID>MaxLineLength:MainActivity.kt$icon = { Icon(Icons.Default.DeleteSweep, contentDescription = null, tint = MaterialTheme.colorScheme.error) }</ID>
+    <ID>MaxLineLength:MainActivity.kt$if</ID>
+    <ID>MaxLineLength:MainActivity.kt$if (!p.isNullOrBlank()) Text("Mobile: ${Formatters.displayPhone(p)}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)</ID>
+    <ID>MaxLineLength:MainActivity.kt$if (!p.isNullOrBlank()) TextButton(onClick = { selectedDetail = null; pendingSend = detailItem }) { Text("Send WhatsApp") } else TextButton(onClick = { selectedDetail = null }) { Text("Close") }</ID>
+    <ID>MaxLineLength:MainActivity.kt$if (!row.hasOverdue() &amp;&amp; row.notDue0To30Paise &gt; 0L) SmallPill("0-30 DUE", Color(0xFF2E8BCF).copy(alpha=0.10f), Color(0xFF246FA6))</ID>
+    <ID>MaxLineLength:MainActivity.kt$if (amount.isNotBlank() &amp;&amp; parsed == null) Text("Enter a valid amount.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)</ID>
+    <ID>MaxLineLength:MainActivity.kt$if (last &gt; 0L) Text("Last backup: ${SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault()).format(Date(last))}", style = MaterialTheme.typography.bodySmall)</ID>
+    <ID>MaxLineLength:MainActivity.kt$if (phone.isNullOrBlank()) Toast.makeText(context, "Mobile number not saved. Add number in Customers tab.", Toast.LENGTH_SHORT).show() else pendingSend = item</ID>
+    <ID>MaxLineLength:MainActivity.kt$if (preview.issues.size &gt; 8) Text("…and ${preview.issues.size - 8} more", style = MaterialTheme.typography.bodySmall)</ID>
+    <ID>MaxLineLength:MainActivity.kt$if (reminderHideCooldown) "Hiding $cooldownCount recently messaged" else "$cooldownCount customers messaged in last $cooldownDays day(s)"</ID>
+    <ID>MaxLineLength:MainActivity.kt$if (searchQuery.isNotBlank()) IconButton(onClick = { onSearchChange("") }) { Icon(Icons.Default.Clear, contentDescription = "Clear") }</ID>
+    <ID>MaxLineLength:MainActivity.kt$if (selected) Icon(Icons.Default.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)</ID>
+    <ID>MaxLineLength:MainActivity.kt$if (sentToday) "Last sent: ${Formatters.timeAgo(sentAt)}" else "Last sent: ${SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault()).format(Date(sentAt))}"</ID>
+    <ID>MaxLineLength:MainActivity.kt$if (sentToday) SmallPill("SENT", Color(0xFF2E8B57).copy(alpha=0.12f), Color(0xFF1F7A4A), Icons.Default.CheckCircle)</ID>
+    <ID>MaxLineLength:MainActivity.kt$if (state.payments.isEmpty()) Text("No payments recorded yet.", style = MaterialTheme.typography.bodySmall)</ID>
+    <ID>MaxLineLength:MainActivity.kt$if (state.reminderEvents.isEmpty()) Text("No reminder activity yet.", style = MaterialTheme.typography.bodySmall)</ID>
+    <ID>MaxLineLength:MainActivity.kt$if (state.snapshots.isEmpty()) Text("No snapshots yet. Import an Excel report.", style = MaterialTheme.typography.bodySmall)</ID>
+    <ID>MaxLineLength:MainActivity.kt$item { EmptyState("No customers in this list."); if (reminderSearch.isNotBlank()) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.Center) { TextButton(onClick = { reminderSearch = "" }) { Text("Clear search") } } }</ID>
+    <ID>MaxLineLength:MainActivity.kt$item { EmptyState("No saved mobile numbers found for this report.\nGo to Customers tab and add numbers.") }</ID>
+    <ID>MaxLineLength:MainActivity.kt$item { EmptyState("Upload today's Excel report first.\nThen add numbers in Customers tab."); Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.Center) { TextButton(onClick = { downloadTemplateLauncher.launch("DueReminders_Excel_Template.xlsx") }) { Text("Download Excel Template") } } }</ID>
+    <ID>MaxLineLength:MainActivity.kt$item { HistoryScreen(state = state, onUpdatePromiseStatus = { id, status -&gt; vm.updatePromiseStatus(id, status) }) }</ID>
+    <ID>MaxLineLength:MainActivity.kt$item { SettingsScreen(state = state, onTheme = { showThemeDialog = true }, onExport = { exportBackupNow("duesy_backup_${SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())}.json") }, onExportFull = { exportFullBackupLauncher.launch("duesy_full_backup_${SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())}.json") }, onImport = { importBackupLauncher.launch(arrayOf("application/json","text/*","*/*")) }, onTemplate = { downloadTemplateLauncher.launch("DueReminders_Excel_Template.xlsx") }, onCheckUpdate = { checkUpdates(manual = true) }, onAbout = { showAbout = true }, onInstructions = { showInstructions = true }, onClearReport = { showClearReportConfirm = true }) }</ID>
+    <ID>MaxLineLength:MainActivity.kt$listOf("all" to "All due", "outstanding" to "Outstanding", "overdue" to "Overdue 31+", "above90" to "90+ urgent")</ID>
+    <ID>MaxLineLength:MainActivity.kt$listOf("missing" to "Missing ($missingCount)", "saved" to "Saved ($savedCount)", "all" to "All ($totalCount)")</ID>
+    <ID>MaxLineLength:MainActivity.kt$listOf(row.customerNo, row.city, row.asmName).filter { it.isNotBlank() }.joinToString(" • ")</ID>
+    <ID>MaxLineLength:MainActivity.kt$modifier = Modifier.fillMaxWidth().clickable { onToggleSelected(row.customerNo) }.padding(vertical = 4.dp)</ID>
+    <ID>MaxLineLength:MainActivity.kt$modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).height(52.dp)</ID>
+    <ID>MaxLineLength:MainActivity.kt$onClick = { excelPicker.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-excel", "*/*")) }</ID>
+    <ID>MaxLineLength:MainActivity.kt$onSelectAll = { nos -&gt; dashboardSelected = ArrayList((dashboardSelected + nos).distinct()) }</ID>
+    <ID>MaxLineLength:MainActivity.kt$onUpload = { excelPicker.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-excel", "*/*")) }</ID>
+    <ID>MaxLineLength:MainActivity.kt$options.forEach { (key, label) -&gt; DropdownMenuItem(text = { Text(label) }, onClick = { reminderFilter = key; appPrefs.reminderFilter = key; expanded = false }) }</ID>
+    <ID>MaxLineLength:MainActivity.kt$private</ID>
+    <ID>MaxLineLength:MainActivity.kt$sortOptions.forEach { (key, label) -&gt; DropdownMenuItem(text = { Text(label) }, onClick = { reminderSort = key; appPrefs.reminderSort = key; sortExpanded = false }) }</ID>
+    <ID>MaxLineLength:MainActivity.kt$text = { Text("${del.customerName}\nCode: ${del.customerNo}\n\nThis will remove saved number from this app. You can add again later.") }</ID>
+    <ID>MaxLineLength:MainActivity.kt$text = { Text("Duesy opened WhatsApp with the prefilled message. WhatsApp doesn't confirm delivery to this app, so please confirm.") }</ID>
+    <ID>MaxLineLength:MainActivity.kt$text = { Text("This removes the currently loaded Excel report from app memory/cache. Saved customer numbers will NOT be removed.") }</ID>
+    <ID>MaxLineLength:MainActivity.kt$val</ID>
+    <ID>MaxLineLength:MainActivity.kt$val asms = remember(state.reportRows) { listOf("All ASMs") + state.reportRows.map { it.asmName.trim() }.filter { it.isNotBlank() }.distinct().sorted() }</ID>
+    <ID>MaxLineLength:MainActivity.kt$val avgItemSize = if (visible.isNotEmpty()) visible.sumOf { it.size }.toFloat() / visible.size.toFloat() else 1f</ID>
+    <ID>MaxLineLength:MainActivity.kt$val cities = remember(state.reportRows) { listOf("All Cities") + state.reportRows.map { it.city.trim() }.filter { it.isNotBlank() }.distinct().sorted() }</ID>
+    <ID>MaxLineLength:MainActivity.kt$val cooldownLabel = when (cooldownDays) { 0 -&gt; "No cooldown"; 1 -&gt; "1 day"; else -&gt; "$cooldownDays days" }</ID>
+    <ID>MaxLineLength:MainActivity.kt$val custPayments = activeLedger?.payments?.take(5) ?: state.payments.filter { it.customerNo == r.customerNo }.take(5)</ID>
+    <ID>MaxLineLength:MainActivity.kt$val id = pendingReminderAttemptId ?: state.reminderEvents.firstOrNull { it.status == "WHATSAPP_LAUNCHED" }?.id</ID>
+    <ID>MaxLineLength:MainActivity.kt$val parsed = runCatching { if (amount.isBlank()) null else com.example.duewhatsapp.data.money.Paise.fromRupeesString(amount) }.getOrNull()</ID>
+    <ID>MaxLineLength:MainActivity.kt$val selectedLabel = options.firstOrNull { it.first == reminderFilter }?.second ?: options.first().second</ID>
+    <ID>MaxLineLength:MainActivity.kt$val sortOptions = listOf("name" to "Name", "amount" to "Highest amount", "overdue" to "Most overdue", "last_sent" to "Oldest reminder first")</ID>
+    <ID>MaxLineLength:MainActivity.kt$val today = java.util.Calendar.getInstance().apply { set(java.util.Calendar.HOUR_OF_DAY,0); set(java.util.Calendar.MINUTE,0); set(java.util.Calendar.SECOND,0); set(java.util.Calendar.MILLISECOND,0)}.timeInMillis</ID>
+    <ID>MaxLineLength:MainActivity.kt$val todayStart = java.util.Calendar.getInstance().apply { set(java.util.Calendar.HOUR_OF_DAY,0); set(java.util.Calendar.MINUTE,0); set(java.util.Calendar.SECOND,0); set(java.util.Calendar.MILLISECOND,0)}.timeInMillis</ID>
+    <ID>MaxLineLength:MainActivity.kt$visible.last().index == total - 1</ID>
+    <ID>MaxLineLength:MainViewModel.kt$MainViewModel$Filters(values[0] as String, values[1] as String, values[2] as String, values[3] as Int, values[4] as PendingContactLink?, values[5] as CustomerRow?, values[6] as ExcelImportPreview?)</ID>
+    <ID>MaxLineLength:MainViewModel.kt$MainViewModel$UiState</ID>
+    <ID>MaxLineLength:MainViewModel.kt$MainViewModel$f.searchQuery</ID>
+    <ID>MaxLineLength:MainViewModel.kt$MainViewModel$fun</ID>
+    <ID>MaxLineLength:MainViewModel.kt$MainViewModel$fun markReminderConfirmed(id: String)</ID>
+    <ID>MaxLineLength:MainViewModel.kt$MainViewModel$fun markReminderFailed(id: String, reason: String?)</ID>
+    <ID>MaxLineLength:MainViewModel.kt$MainViewModel$fun markReminderLaunched(id: String)</ID>
+    <ID>MaxLineLength:MainViewModel.kt$MainViewModel$fun removeDedicated(customerNo: String)</ID>
+    <ID>MaxLineLength:MainViewModel.kt$MainViewModel$message.value = "Full backup restored (${result.customers} customers, ${result.snapshots} snapshots, ${result.payments} payments, ${result.promises} promises)."</ID>
+    <ID>MaxLineLength:MainViewModel.kt$MainViewModel$message.value = if (alreadyUsed) "Number saved for ${p.customerName}. Note: this number is also used by another customer." else "Number saved for ${p.customerName}."</ID>
+    <ID>MaxLineLength:MainViewModel.kt$MainViewModel$private</ID>
+    <ID>MaxLineLength:MainViewModel.kt$MainViewModel$private val coreB = combine(loading, error, message, lastReportName, lastReportSavedAt) { l,e,m,n,t -&gt; arrayOf&lt;Any?&gt;(l,e,m,n,t) }</ID>
+    <ID>MaxLineLength:MainViewModel.kt$MainViewModel$repo</ID>
+    <ID>MaxLineLength:MainViewModel.kt$MainViewModel$repo.addPromise(com.example.duewhatsapp.data.db.PromiseEntity(customerNo = customerNo, customerName = customerName, promisedAmountPaise = amountPaise, dueDate = dueDate, remark = remark))</ID>
+    <ID>MaxLineLength:MainViewModel.kt$MainViewModel$repo.recordPayment(PaymentEntity(customerNo = customerNo, customerName = customerName, amountPaise = amountPaise, paidAt = paidAt, method = method, reference = reference, note = note))</ID>
+    <ID>MaxLineLength:MainViewModel.kt$MainViewModel$repo.upsertSaved(SavedCustomer(p.customerNo, p.customerName, p.city, p.asmName, p.pickedPhone, existing?.lastSentTimestamp, existing?.followUpNote))</ID>
+    <ID>MaxLineLength:MainViewModel.kt$MainViewModel$repo.upsertSaved(SavedCustomer(row.customerNo, row.customerName, row.city, row.asmName, normalized, existing?.lastSentTimestamp, existing?.followUpNote))</ID>
+    <ID>MaxLineLength:MainViewModel.kt$MainViewModel$try</ID>
+    <ID>MaxLineLength:MainViewModel.kt$MainViewModel$val</ID>
+    <ID>MaxLineLength:MainViewModel.kt$MainViewModel$val alreadyUsed = uiState.value.savedCustomers.any { it.customerNo != p.customerNo &amp;&amp; it.phoneNumber == p.pickedPhone }</ID>
+    <ID>MaxLineLength:MainViewModel.kt$MainViewModel$val isFull = json.contains("\"snapshots\"") || json.contains("\"payments\"") || json.contains("\"reminders\"") || json.contains("\"promises\"") || json.contains("\"allocations\"")</ID>
+    <ID>MaxLineLength:MainViewModel.kt$MainViewModel$val normalized = Formatters.normalizePhone(phoneRaw) ?: run { error.value = "Enter a valid phone number (10 digits)."; return }</ID>
+    <ID>MaxLineLength:MainViewModel.kt$MainViewModel$val normalized = Formatters.normalizePhone(pickedPhoneRaw) ?: run { error.value = "Could not read a valid phone number from contact."; return }</ID>
+    <ID>MaxLineLength:MainViewModel.kt$MainViewModel$viewModelScope.launch { runCatching { repo.updatePromiseStatus(id, status, remark) }.onFailure { error.value = it.message ?: "Could not update promise." } }</ID>
+    <ID>MaxLineLength:MainViewModel.kt$MainViewModel$when { row.hasAbove90() -&gt; "ABOVE_90"; row.hasOverdue() -&gt; "OVERDUE_31_PLUS"; row.notDue0To30Paise &gt; 0 -&gt; "NOT_DUE_0_30"; else -&gt; "TOTAL" }</ID>
+    <ID>MaxLineLength:MainViewModel.kt$MainViewModel.Core$val isLoading: Boolean</ID>
+    <ID>MaxLineLength:MainViewModel.kt$MainViewModel.Core$val payments: List&lt;PaymentEntity&gt;</ID>
+    <ID>MaxLineLength:MainViewModel.kt$MainViewModel.Filters$val pendingContact: PendingContactLink?</ID>
+    <ID>MaxLineLength:MessageBuilderTest.kt$MessageBuilderTest$due0To15Paise=notDue</ID>
+    <ID>MaxLineLength:Money.kt$MoneyFormat$return if (p == 0L) "${sign}₹${nf.format(rupees)}" else "${sign}₹${nf.format(rupees)}.${p.toString().padStart(2,'0')}"</ID>
+    <ID>MaxLineLength:UpdateChecker.kt$UpdateChecker$if (apkCert == null || instCert == null || apkCert != instCert) return "Downloaded APK signature does not match the installed app."</ID>
+    <ID>MaxLineLength:UpdateChecker.kt$UpdateChecker$pm.getPackageArchiveInfo(apkFile.absolutePath, android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES)</ID>
+    <ID>MaxLineLength:UpdateChecker.kt$UpdateChecker$pm.getPackageArchiveInfo(apkFile.absolutePath, android.content.pm.PackageManager.PackageInfoFlags.of(android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES.toLong()))</ID>
+    <ID>MaxLineLength:UpdateChecker.kt$UpdateChecker$pm.getPackageInfo(context.packageName, android.content.pm.PackageManager.PackageInfoFlags.of(android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES.toLong()))</ID>
+    <ID>NestedBlockDepth:ExcelParser.kt$ExcelParser$private fun parseFile( file: File, fallbackName: String?, requestedSheetIndex: Int, providedMapping: ExcelColumnMapping?, providedHeaderRow: Int, workbookInfo: ExcelWorkbookInfo?, ): ExcelImportPreview</ID>
+    <ID>ReturnCount:ExcelParser.kt$ExcelParser$private fun isTotalHeader(header: String): Boolean</ID>
+    <ID>ReturnCount:Formatters.kt$Formatters$fun cooldownLabel(lastSentTimestamp: Long?, now: Long = System.currentTimeMillis()): String?</ID>
+    <ID>ReturnCount:Formatters.kt$Formatters$fun normalizePhone(raw: String?): String?</ID>
+    <ID>ReturnCount:Formatters.kt$Formatters$fun reportUploadedLabel(savedAt: Long?, now: Long = System.currentTimeMillis()): String</ID>
+    <ID>ReturnCount:Money.kt$Paise.Companion$fun fromRupeesString(raw: String?): Paise</ID>
+    <ID>ReturnCount:UpdateChecker.kt$UpdateChecker$fun verifyDownloadedApk(context: Context, apkFile: File): String?</ID>
+    <ID>TooGenericExceptionCaught:ExcelParser.kt$ExcelParser$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:MainActivity.kt$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:MainViewModel.kt$MainViewModel$e: Exception</ID>
+    <ID>TooManyFunctions:BackupManager.kt$BackupManager</ID>
+    <ID>TooManyFunctions:CustomerRepository.kt$CustomerRepository</ID>
+    <ID>TooManyFunctions:Daos.kt$PaymentDao</ID>
+    <ID>TooManyFunctions:Daos.kt$ReportDao</ID>
+    <ID>TooManyFunctions:ExcelParser.kt$ExcelParser</ID>
+    <ID>TooManyFunctions:Formatters.kt$Formatters</ID>
+    <ID>TooManyFunctions:MainActivity.kt$com.example.duewhatsapp.MainActivity.kt</ID>
+    <ID>TooManyFunctions:MainViewModel.kt$MainViewModel : AndroidViewModel</ID>
+    <ID>UnusedParameter:MainActivity.kt$bg: Color</ID>
+    <ID>UnusedParameter:MainActivity.kt$onOpenCustomers: () -&gt; Unit</ID>
+    <ID>UnusedParameter:MainActivity.kt$onOpenReminders: () -&gt; Unit</ID>
+    <ID>UnusedParameter:MainActivity.kt$state: UiState</ID>
+    <ID>UnusedParameter:Theme.kt$darkTheme: Boolean = false</ID>
+    <ID>UnusedParameter:Theme.kt$dynamicColor: Boolean = false</ID>
+    <ID>UnusedPrivateMember:MainActivity.kt$@Composable private fun SearchAndFilters( searchQuery: String, onSearchChange: (String) -&gt; Unit, cityFilter: String, cities: List&lt;String&gt;, onCityChange: (String) -&gt; Unit, asmFilter: String, asms: List&lt;String&gt;, onAsmChange: (String) -&gt; Unit, )</ID>
+    <ID>UnusedPrivateProperty:MainActivity.kt$var historyCompareA by rememberSaveable { mutableStateOf&lt;Long?&gt;(null) }</ID>
+    <ID>UnusedPrivateProperty:MainActivity.kt$var historyCompareB by rememberSaveable { mutableStateOf&lt;Long?&gt;(null) }</ID>
+    <ID>WildcardImport:BackupManager.kt$import com.example.duewhatsapp.data.db.*</ID>
+    <ID>WildcardImport:CustomerRepository.kt$import com.example.duewhatsapp.data.db.*</ID>
+    <ID>WildcardImport:Daos.kt$import androidx.room.*</ID>
+  </CurrentIssues>
+</SmellBaseline>
