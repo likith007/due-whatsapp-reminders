@@ -1,5 +1,6 @@
 package com.example.duewhatsapp.ui.theme
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -7,13 +8,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
 enum class AppThemeMode(val key: String, val label: String) {
-    GREEN("green", "Green (Light)"),
-    BLUE("blue", "Blue (Light)"),
+    AUTO("auto", "System default (recommended)"),
+    GREEN("green", "Green"),
+    BLUE("blue", "Blue"),
     DARK("dark", "Dark"),
-    CONTRAST("contrast", "High Contrast");
+    CONTRAST("contrast", "High contrast");
 
     companion object {
-        fun fromKey(key: String?): AppThemeMode = entries.firstOrNull { it.key == key } ?: GREEN
+        fun fromKey(key: String?): AppThemeMode = entries.firstOrNull { it.key == key } ?: AUTO
     }
 }
 
@@ -115,12 +117,14 @@ private fun dark() = darkColorScheme(
 
 @Composable
 fun DueWhatsAppTheme(
-    themeMode: AppThemeMode = AppThemeMode.GREEN,
+    themeMode: AppThemeMode = AppThemeMode.AUTO,
     darkTheme: Boolean = false, // kept for compatibility
     dynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {
+    val systemDark = isSystemInDarkTheme()
     val colors = when (themeMode) {
+        AppThemeMode.AUTO -> if (systemDark) dark() else green()
         AppThemeMode.GREEN -> green()
         AppThemeMode.BLUE -> blue()
         AppThemeMode.CONTRAST -> contrast()

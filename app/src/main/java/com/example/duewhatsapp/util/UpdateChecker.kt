@@ -23,7 +23,7 @@ data class AppUpdateInfo(
 
 object UpdateChecker {
     private const val LATEST_RELEASE_URL =
-        "https://api.github.com/repos/likith007/due-whatsapp-reminders/releases/latest"
+        "https://api.github.com/repos/likith007/duesy-smart-collections/releases/latest"
 
     suspend fun checkForUpdate(): AppUpdateInfo? = withContext(Dispatchers.IO) {
         val conn = (URL(LATEST_RELEASE_URL).openConnection() as HttpURLConnection).apply {
@@ -75,7 +75,8 @@ object UpdateChecker {
     ): File = withContext(Dispatchers.IO) {
         val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
         updatesDir.listFiles()?.forEach { runCatching { it.delete() } }
-        val target = File(updatesDir, info.assetName.replace(Regex("[^A-Za-z0-9._-]"), "_"))
+        val safeName = info.assetName.replace(Regex("[^A-Za-z0-9._-]"), "_").ifBlank { "Duesy-update.apk" }
+        val target = File(updatesDir, safeName)
         val conn = (URL(info.downloadUrl).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 20000
@@ -130,7 +131,32 @@ object UpdateChecker {
         }
     }
 
+    fun verifyDownloadedApk(context: Context, apkFile: File): String? {
+        return runCatching {
+            val pm = context.packageManager
+            val pkg = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getPackageArchiveInfo(apkFile.absolutePath, android.content.pm.PackageManager.PackageInfoFlags.of(android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES.toLong()))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getPackageArchiveInfo(apkFile.absolutePath, android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES)
+            } ?: return "Downloaded APK could not be read."
+            if (pkg.packageName != context.packageName) return "Downloaded APK package does not match this app."
+            val installed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getPackageInfo(context.packageName, android.content.pm.PackageManager.PackageInfoFlags.of(android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES.toLong()))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getPackageInfo(context.packageName, android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES)
+            }
+            val apkCert = pkg.signingInfo?.apkContentsSigners?.firstOrNull()?.toByteArray()?.contentHashCode()
+            val instCert = installed.signingInfo?.apkContentsSigners?.firstOrNull()?.toByteArray()?.contentHashCode()
+            if (apkCert == null || instCert == null || apkCert != instCert) return "Downloaded APK signature does not match the installed app."
+            null
+        }.getOrElse { "Could not verify downloaded APK: ${it.message ?: "unknown error"}" }
+    }
+
     fun installApk(context: Context, apkFile: File) {
+        val verifyError = verifyDownloadedApk(context, apkFile)
+        if (verifyError != null) error(verifyError)
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apkFile)
         val intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, "application/vnd.android.package-archive")

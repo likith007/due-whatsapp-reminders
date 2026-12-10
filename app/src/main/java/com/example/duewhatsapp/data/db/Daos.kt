@@ -57,6 +57,8 @@ interface ReportDao {
 interface PaymentDao {
     @Insert
     suspend fun insert(payment: PaymentEntity): Long
+    @Insert
+    suspend fun insertAllocation(allocation: PaymentAllocationEntity): Long
     @Query("SELECT * FROM payments ORDER BY paidAt DESC, id DESC")
     fun observeAll(): Flow<List<PaymentEntity>>
     @Query("SELECT * FROM payments ORDER BY paidAt DESC, id DESC")
@@ -65,10 +67,20 @@ interface PaymentDao {
     fun observeForCustomer(customerNo: String): Flow<List<PaymentEntity>>
     @Query("SELECT * FROM payments WHERE customerNo = :customerNo ORDER BY paidAt DESC, id DESC")
     suspend fun listForCustomer(customerNo: String): List<PaymentEntity>
+    @Query("SELECT * FROM payment_allocations WHERE paymentId = :paymentId ORDER BY id DESC")
+    suspend fun allocationsForPayment(paymentId: Long): List<PaymentAllocationEntity>
+    @Query("SELECT * FROM payment_allocations WHERE customerNo = :customerNo AND snapshotId = :snapshotId AND reversedAt IS NULL")
+    suspend fun allocationsForCustomerSnapshot(customerNo: String, snapshotId: Long): List<PaymentAllocationEntity>
+    @Query("SELECT * FROM payment_allocations WHERE customerNo = :customerNo AND reversedAt IS NULL")
+    suspend fun activeAllocationsForCustomer(customerNo: String): List<PaymentAllocationEntity>
+    @Query("SELECT * FROM payment_allocations ORDER BY id DESC")
+    suspend fun listAllocations(): List<PaymentAllocationEntity>
     @Query("SELECT * FROM payments WHERE id = :id LIMIT 1")
     suspend fun getById(id: Long): PaymentEntity?
     @Query("UPDATE payments SET reversedAt = :at, reversalReason = :reason WHERE id = :id AND reversedAt IS NULL")
     suspend fun markReversed(id: Long, at: Long, reason: String?)
+    @Query("UPDATE payment_allocations SET reversedAt=:at, reversalReason=:reason WHERE paymentId=:paymentId AND reversedAt IS NULL")
+    suspend fun markAllocationsReversed(paymentId: Long, at: Long, reason: String?)
     @Query("SELECT COUNT(*) FROM payments WHERE customerNo=:customerNo AND amountPaise=:amountPaise AND paidAt=:paidAt AND reversedAt IS NULL")
     suspend fun countPossibleDuplicate(customerNo: String, amountPaise: Long, paidAt: Long): Int
 }
@@ -83,7 +95,7 @@ interface ReminderDao {
     suspend fun listAll(): List<ReminderEventEntity>
     @Query("SELECT * FROM reminder_events WHERE customerNo = :customerNo ORDER BY createdAt DESC")
     fun observeForCustomer(customerNo: String): Flow<List<ReminderEventEntity>>
-    @Query("SELECT * FROM reminder_events WHERE status = 'WHATSAPP_LAUNCHED' ORDER BY createdAt DESC LIMIT 1")
+    @Query("SELECT * FROM reminder_events WHERE status = 'WHATSAPP_LAUNCHED' ORDER BY updatedAt DESC, createdAt DESC LIMIT 1")
     suspend fun latestLaunched(): ReminderEventEntity?
     @Query("SELECT * FROM reminder_events WHERE id = :id LIMIT 1")
     suspend fun getById(id: String): ReminderEventEntity?
@@ -97,6 +109,8 @@ interface ImportHistoryDao {
     suspend fun insert(item: ImportHistoryEntity)
     @Query("SELECT * FROM import_history ORDER BY importedAt DESC")
     fun observeAll(): Flow<List<ImportHistoryEntity>>
+    @Query("SELECT * FROM import_history ORDER BY importedAt DESC")
+    suspend fun listAll(): List<ImportHistoryEntity>
 }
 
 @Dao
@@ -109,4 +123,20 @@ interface MessageTemplateDao {
     suspend fun upsert(entity: MessageTemplateEntity)
     @Query("SELECT * FROM message_templates ORDER BY key")
     fun observeAll(): Flow<List<MessageTemplateEntity>>
+}
+
+@Dao
+interface PromiseDao {
+    @Insert
+    suspend fun insert(entity: PromiseEntity): Long
+    @Query("SELECT * FROM promises ORDER BY dueDate ASC, createdAt DESC")
+    fun observeAll(): Flow<List<PromiseEntity>>
+    @Query("SELECT * FROM promises ORDER BY dueDate ASC, createdAt DESC")
+    suspend fun listAll(): List<PromiseEntity>
+    @Query("SELECT * FROM promises WHERE customerNo = :customerNo ORDER BY dueDate DESC, createdAt DESC")
+    fun observeForCustomer(customerNo: String): Flow<List<PromiseEntity>>
+    @Query("SELECT * FROM promises WHERE customerNo = :customerNo ORDER BY dueDate DESC, createdAt DESC")
+    suspend fun listForCustomer(customerNo: String): List<PromiseEntity>
+    @Query("UPDATE promises SET status=:status, updatedAt=:updatedAt, remark=:remark WHERE id=:id")
+    suspend fun updateStatus(id: Long, status: String, updatedAt: Long, remark: String?)
 }

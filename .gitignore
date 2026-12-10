@@ -17,11 +17,7 @@ app/build/
 *.jks
 
 # nested projects in this workspace (do not commit)
-CarLauncher248/
-IMEI-TRACKER/
 OpenVCam/
-aura-launcher/
-calm-launcher/
 signed/
 
 .kotlin/

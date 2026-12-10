@@ -15,10 +15,7 @@ data class SavedCustomer(
     val followUpNote: String? = null,
 )
 
-@Entity(
-    tableName = "report_snapshots",
-    indices = [Index("importedAt")]
-)
+@Entity(tableName = "report_snapshots", indices = [Index("importedAt")])
 data class ReportSnapshotEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val fileName: String?,
@@ -70,6 +67,18 @@ data class PaymentEntity(
     val createdAt: Long = System.currentTimeMillis(),
 )
 
+@Entity(tableName = "payment_allocations", indices = [Index("paymentId"), Index("customerNo"), Index("snapshotId")])
+data class PaymentAllocationEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val paymentId: Long,
+    val customerNo: String,
+    val snapshotId: Long?,
+    val allocatedPaise: Long,
+    val createdAt: Long = System.currentTimeMillis(),
+    val reversedAt: Long? = null,
+    val reversalReason: String? = null,
+)
+
 @Entity(tableName = "reminder_events", indices = [Index("customerNo"), Index("createdAt"), Index("status")])
 data class ReminderEventEntity(
     @PrimaryKey val id: String, // unique attempt id
@@ -105,5 +114,18 @@ data class MessageTemplateEntity(
     @PrimaryKey val key: String,
     val title: String,
     val body: String,
+    val updatedAt: Long = System.currentTimeMillis(),
+)
+
+@Entity(tableName = "promises", indices = [Index("customerNo"), Index("dueDate"), Index("status")])
+data class PromiseEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val customerNo: String,
+    val customerName: String,
+    val promisedAmountPaise: Long,
+    val dueDate: Long,
+    val status: String = "OPEN", // OPEN/KEPT/BROKEN/CANCELLED
+    val remark: String? = null,
+    val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
 )

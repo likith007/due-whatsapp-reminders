@@ -6,12 +6,16 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.duewhatsapp.data.db.ImportHistoryEntity
 import com.example.duewhatsapp.data.db.PaymentEntity
+import com.example.duewhatsapp.data.db.PromiseEntity
 import com.example.duewhatsapp.data.db.ReminderEventEntity
 import com.example.duewhatsapp.data.db.ReportSnapshotEntity
 import com.example.duewhatsapp.data.db.SavedCustomer
 import com.example.duewhatsapp.data.model.CustomerRow
+import com.example.duewhatsapp.data.repo.CustomerLedger
 import com.example.duewhatsapp.data.repo.CustomerRepository
+import com.example.duewhatsapp.util.ExcelColumnMapping
 import com.example.duewhatsapp.util.ExcelImportPreview
+import com.example.duewhatsapp.util.ExcelWorkbookInfo
 import com.example.duewhatsapp.util.Formatters
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -34,6 +38,7 @@ data class UiState(
     val payments: List<PaymentEntity> = emptyList(),
     val reminderEvents: List<ReminderEventEntity> = emptyList(),
     val importHistory: List<ImportHistoryEntity> = emptyList(),
+    val promises: List<PromiseEntity> = emptyList(),
     val isLoading: Boolean = false,
     val error: String? = null,
     val message: String? = null,
@@ -56,6 +61,16 @@ data class PendingContactLink(
     val pickedPhone: String,
 )
 
+/** In-progress Excel import: lets the user pick a sheet and adjust column mapping. */
+data class ImportSession(
+    val uri: Uri,
+    val fileName: String,
+    val workbook: ExcelWorkbookInfo,
+    val sheetIndex: Int,
+    val headerRowIndex: Int,
+    val mapping: ExcelColumnMapping,
+)
+
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = CustomerRepository(app)
     private val prefs = app.getSharedPreferences("due_whatsapp_prefs", Application.MODE_PRIVATE)
@@ -73,10 +88,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val pendingContact = MutableStateFlow<PendingContactLink?>(null)
     private val manualPhoneTarget = MutableStateFlow<CustomerRow?>(null)
     private val importPreview = MutableStateFlow<ExcelImportPreview?>(null)
+    private val importSessionState = MutableStateFlow<ImportSession?>(null)
+    val importSession: StateFlow<ImportSession?> = importSessionState
+    private val customerLedgerState = MutableStateFlow<CustomerLedger?>(null)
+    val customerLedger: StateFlow<CustomerLedger?> = customerLedgerState
 
     private data class Core(
         val rows: List<CustomerRow>, val saved: List<SavedCustomer>, val snapshots: List<ReportSnapshotEntity>,
         val payments: List<PaymentEntity>, val reminders: List<ReminderEventEntity>, val imports: List<ImportHistoryEntity>,
+        val promises: List<PromiseEntity>,
         val isLoading: Boolean, val error: String?, val message: String?, val lastReportName: String?, val lastReportSavedAt: Long?,
     )
     private data class Filters(
@@ -84,11 +104,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val pendingContact: PendingContactLink?, val manualPhoneTarget: CustomerRow?, val importPreview: ExcelImportPreview?
     )
 
-    private val coreA = combine(reportRows, repo.observeSaved(), repo.observeSnapshots(), repo.observePayments(), repo.observeReminderEvents(), repo.observeImportHistory()) { vals ->
+    private val coreA = combine(reportRows, repo.observeSaved(), repo.observeSnapshots(), repo.observePayments(), repo.observeReminderEvents(), repo.observeImportHistory(), repo.observePromises()) { vals ->
         @Suppress("UNCHECKED_CAST")
-        arrayOf(vals[0], vals[1], vals[2], vals[3], vals[4], vals[5])
+        arrayOf<Any?>(vals[0], vals[1], vals[2], vals[3], vals[4], vals[5], vals[6])
     }
-    private val coreB = combine(loading, error, message, lastReportName, lastReportSavedAt) { l,e,m,n,t -> arrayOf(l,e,m,n,t) }
+    private val coreB = combine(loading, error, message, lastReportName, lastReportSavedAt) { l,e,m,n,t -> arrayOf<Any?>(l,e,m,n,t) }
     private val coreFlow = combine(coreA, coreB) { a,b ->
         @Suppress("UNCHECKED_CAST")
         Core(
@@ -98,6 +118,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             payments = a[3] as List<PaymentEntity>,
             reminders = a[4] as List<ReminderEventEntity>,
             imports = a[5] as List<ImportHistoryEntity>,
+            promises = a[6] as List<PromiseEntity>,
             isLoading = b[0] as Boolean,
             error = b[1] as String?,
             message = b[2] as String?,
@@ -111,7 +132,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     val uiState: StateFlow<UiState> = combine(coreFlow, filtersFlow) { c, f ->
-        UiState(c.rows, c.saved, c.snapshots, c.payments, c.reminders, c.imports, c.isLoading, c.error, c.message, c.lastReportName, c.lastReportSavedAt,
+        UiState(c.rows, c.saved, c.snapshots, c.payments, c.reminders, c.imports, c.promises, c.isLoading, c.error, c.message, c.lastReportName, c.lastReportSavedAt,
             f.searchQuery, f.cityFilter, f.asmFilter, f.selectedTab, f.pendingContact, f.manualPhoneTarget, f.importPreview)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UiState())
 
@@ -150,12 +171,69 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             loading.value = true; error.value = null
             try {
-                val preview = repo.parseExcelPreview(uri).copy(fileName = displayName ?: "Report.xlsx")
-                importPreview.value = preview
-                if (preview.rows.isEmpty()) error.value = "No valid customer rows found. Check column format/template."
-            } catch (e: Exception) { error.value = "Could not read Excel: ${e.message ?: "unknown error"}" }
+                val info = repo.inspectExcel(uri, displayName)
+                require(info.sheets.isNotEmpty()) { "No sheets found in the workbook." }
+                val name = displayName ?: info.fileName ?: "Report.xlsx"
+                val first = info.sheets.first()
+                val session = ImportSession(uri, name, info, first.index, first.headerRowIndex, first.detectedMapping)
+                importSessionState.value = session
+                parseSession(session)
+            } catch (e: Exception) {
+                error.value = "Could not read Excel: ${e.message ?: "unknown error"}"
+            } finally {
+                loading.value = false
+            }
+        }
+    }
+
+    private suspend fun parseSession(session: ImportSession) {
+        val preview = repo.parseExcelPreview(
+            uri = session.uri,
+            sheetIndex = session.sheetIndex,
+            mapping = session.mapping,
+            headerRowIndex = session.headerRowIndex,
+            fallbackName = session.fileName,
+            workbookInfo = session.workbook,
+        ).copy(fileName = session.fileName)
+        importPreview.value = preview
+        if (preview.rows.isEmpty()) {
+            error.value = "No valid customer rows found. Pick another sheet or adjust column mapping."
+        }
+    }
+
+    fun selectImportSheet(index: Int) {
+        val session = importSessionState.value ?: return
+        val sheet = session.workbook.sheets.getOrNull(index) ?: return
+        val updated = session.copy(
+            sheetIndex = index,
+            headerRowIndex = sheet.headerRowIndex,
+            mapping = sheet.detectedMapping,
+        )
+        importSessionState.value = updated
+        viewModelScope.launch {
+            loading.value = true; error.value = null
+            try { parseSession(updated) }
+            catch (e: Exception) { error.value = "Could not read sheet: ${e.message ?: "unknown error"}" }
             finally { loading.value = false }
         }
+    }
+
+    fun applyImportMapping(mapping: ExcelColumnMapping) {
+        val session = importSessionState.value ?: return
+        val updated = session.copy(mapping = mapping)
+        importSessionState.value = updated
+        viewModelScope.launch {
+            loading.value = true; error.value = null
+            try { parseSession(updated) }
+            catch (e: Exception) { error.value = "Could not apply mapping: ${e.message ?: "unknown error"}" }
+            finally { loading.value = false }
+        }
+    }
+
+    fun redetectImportColumns() {
+        val session = importSessionState.value ?: return
+        val sheet = session.workbook.sheets.getOrNull(session.sheetIndex) ?: return
+        applyImportMapping(sheet.detectedMapping)
     }
 
     fun confirmImportPreview() {
@@ -168,12 +246,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 lastReportName.value = preview.fileName
                 lastReportSavedAt.value = savedAt
                 importPreview.value = null
+                importSessionState.value = null
                 message.value = "Imported ${preview.rows.size} customers. Snapshot #$id saved."
             } catch (e: Exception) { error.value = "Import failed: ${e.message ?: "unknown error"}" }
             finally { loading.value = false }
         }
     }
-    fun dismissImportPreview() { importPreview.value = null }
+    fun dismissImportPreview() { importPreview.value = null; importSessionState.value = null }
 
     fun beginContactLink(row: CustomerRow, pickedPhoneRaw: String) {
         val normalized = Formatters.normalizePhone(pickedPhoneRaw) ?: run { error.value = "Could not read a valid phone number from contact."; return }
@@ -184,9 +263,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val p = pendingContact.value ?: return
         viewModelScope.launch {
             val existing = uiState.value.savedCustomers.find { it.customerNo == p.customerNo }
+            val alreadyUsed = uiState.value.savedCustomers.any { it.customerNo != p.customerNo && it.phoneNumber == p.pickedPhone }
             repo.upsertSaved(SavedCustomer(p.customerNo, p.customerName, p.city, p.asmName, p.pickedPhone, existing?.lastSentTimestamp, existing?.followUpNote))
             pendingContact.value = null
-            message.value = "Number saved for ${p.customerName}."
+            message.value = if (alreadyUsed) "Number saved for ${p.customerName}. Note: this number is also used by another customer." else "Number saved for ${p.customerName}."
             onSaved?.invoke()
         }
     }
@@ -224,11 +304,33 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun addPayment(customerNo: String, customerName: String, amountPaise: Long, method: String, reference: String?, note: String?, paidAt: Long) {
         viewModelScope.launch {
             try {
+                require(amountPaise > 0) { "Amount must be greater than zero." }
                 repo.recordPayment(PaymentEntity(customerNo = customerNo, customerName = customerName, amountPaise = amountPaise, paidAt = paidAt, method = method, reference = reference, note = note))
                 message.value = "Payment saved for $customerName."
             } catch (e: Exception) { error.value = e.message ?: "Could not save payment." }
         }
     }
+
+    fun addPromise(customerNo: String, customerName: String, amountPaise: Long, dueDate: Long, remark: String?) {
+        viewModelScope.launch {
+            try {
+                require(amountPaise > 0) { "Promise amount must be greater than zero." }
+                repo.addPromise(com.example.duewhatsapp.data.db.PromiseEntity(customerNo = customerNo, customerName = customerName, promisedAmountPaise = amountPaise, dueDate = dueDate, remark = remark))
+                message.value = "Promise saved for $customerName."
+            } catch (e: Exception) { error.value = e.message ?: "Could not save promise." }
+        }
+    }
+    fun updatePromiseStatus(id: Long, status: String, remark: String? = null) {
+        viewModelScope.launch { runCatching { repo.updatePromiseStatus(id, status, remark) }.onFailure { error.value = it.message ?: "Could not update promise." } }
+    }
+    fun loadLedger(customerNo: String) {
+        viewModelScope.launch {
+            runCatching { repo.customerLedger(customerNo) }.onSuccess { customerLedgerState.value = it }
+        }
+    }
+
+    fun clearLedger() { customerLedgerState.value = null }
+
     fun reversePayment(id: Long, reason: String?) {
         viewModelScope.launch {
             runCatching { repo.reversePayment(id, reason) }
@@ -262,9 +364,28 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun importBackup(uri: Uri, onDone: ((Int) -> Unit)? = null) {
         viewModelScope.launch {
             loading.value = true; error.value = null
-            try { val count = repo.importBackup(uri); message.value = "Backup restored ($count customers)."; onDone?.invoke(count) }
-            catch (e: Exception) { error.value = "Backup import failed: ${e.message ?: "unknown error"}" }
-            finally { loading.value = false }
+            try {
+                val json = getApplication<Application>().contentResolver.openInputStream(uri)?.use { it.bufferedReader(Charsets.UTF_8).readText() }
+                    ?: error("Unable to open selected backup file.")
+                val isFull = json.contains("\"snapshots\"") || json.contains("\"payments\"") || json.contains("\"reminders\"") || json.contains("\"promises\"") || json.contains("\"allocations\"")
+                if (isFull) {
+                    val result = repo.restoreFullBackupFromText(json)
+                    reportRows.value = runCatching { repo.latestRows() }.getOrDefault(emptyList())
+                    val snap = runCatching { repo.latestSnapshot() }.getOrNull()
+                    lastReportName.value = snap?.fileName
+                    lastReportSavedAt.value = snap?.importedAt
+                    message.value = "Full backup restored (${result.customers} customers, ${result.snapshots} snapshots, ${result.payments} payments, ${result.promises} promises)."
+                    onDone?.invoke(result.customers)
+                } else {
+                    val count = repo.importCustomersFromBackupText(json)
+                    message.value = "Backup restored ($count customers)."
+                    onDone?.invoke(count)
+                }
+            } catch (e: Exception) {
+                error.value = "Backup import failed: ${e.message ?: "unknown error"}"
+            } finally {
+                loading.value = false
+            }
         }
     }
     fun clearLoadedReport() {
