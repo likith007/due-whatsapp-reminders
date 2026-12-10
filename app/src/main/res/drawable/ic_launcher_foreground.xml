@@ -1,0 +1,18 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Geometric D -->
+    <path android:fillColor="#F5FAF7" android:pathData="M36,31 H52 C70,31 79,41 79,54 C79,67 70,77 52,77 H36 Z"/>
+    <path android:fillColor="#087F5B" android:pathData="M44,39 H51 C64,39 70,45.5 70,54 C70,62.5 64,69 51,69 H44 Z"/>
+    <!-- Ledger lines -->
+    <path android:fillColor="#42D6A4" android:pathData="M47,45.5 H54.5 A1.8,1.8 0 0 1 54.5,49.1 H47 A1.8,1.8 0 0 1 47,45.5 Z"/>
+    <path android:fillColor="#42D6A4" android:fillAlpha="0.9" android:pathData="M47,50.5 H57.5 A1.8,1.8 0 0 1 57.5,54.1 H47 A1.8,1.8 0 0 1 47,50.5 Z"/>
+    <path android:fillColor="#42D6A4" android:fillAlpha="0.75" android:pathData="M47,55.5 H55.5 A1.8,1.8 0 0 1 55.5,59.1 H47 A1.8,1.8 0 0 1 47,55.5 Z"/>
+    <path android:fillColor="#42D6A4" android:fillAlpha="0.6" android:pathData="M47,60.5 H52.5 A1.8,1.8 0 0 1 52.5,64.1 H47 A1.8,1.8 0 0 1 47,60.5 Z"/>
+    <!-- Collection check accent -->
+    <path android:fillColor="#42D6A4" android:pathData="M70,59 A9,9 0 1,0 70,77 A9,9 0 1,0 70,59 Z"/>
+    <path android:fillColor="#00000000" android:strokeColor="#F5FAF7" android:strokeWidth="1.6" android:pathData="M70,59.8 A8.2,8.2 0 1,0 70,76.2 A8.2,8.2 0 1,0 70,59.8 Z"/>
+    <path android:fillColor="#00000000" android:strokeColor="#101B18" android:strokeWidth="2.2" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M66.2,68.2 L69.1,71.2 L74.4,64.8"/>
+</vector>

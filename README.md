@@ -1,78 +1,108 @@
-# Duesy (Smart Collections)
+<p align="center">
+  <img src="branding/duesy-logo-primary.svg" alt="Duesy logo" width="120" />
+</p>
 
-Duesy is an Android app for small business collections. It imports an Excel dues report, tracks saved customer WhatsApp numbers locally, records payments, and helps you send WhatsApp payment reminders safely (manual send in WhatsApp).
+<h1 align="center">Duesy — Smart Collections</h1>
+<p align="center"><strong>The Intelligent Ledger</strong> for small-business dues, reminders, and collections.</p>
 
-## What's new in v2.3.2
-- **Smarter search**: customer search is now case-insensitive and matches partial/multi-word text (e.g. `pet`, `pet shop`, `SHOP` all find `Pet Shop`) across Customers, Reminders, and the contact picker.
+<p align="center">
+  <img alt="Platform" src="https://img.shields.io/badge/Platform-Android-087F5B" />
+  <img alt="UI" src="https://img.shields.io/badge/UI-Jetpack%20Compose-42D6A4" />
+  <img alt="Version" src="https://img.shields.io/badge/Version-2.4.0-17231F" />
+  <img alt="License" src="https://img.shields.io/badge/License-MIT-728078" />
+</p>
 
-## v2.3.1
-- **Promise follow-up on Dashboard**: shows overdue/today promise-to-pay items in the selected dashboard scope, with quick jump to History.
-- **Payment method picker**: record payments with a clear method (Cash/UPI/Bank transfer/Cheque/Card/Other) instead of free-form typing.
-- **Saved filter views**: save/apply/delete quick views for Dashboard and Reminders (scope, due filters, sort, cooldown, city/ASM/search).
-- **Polish**: backup reminder snoozes after "Backup now"; in-app instructions/docs refreshed.
+Duesy is a privacy-first Android app for tracking customer dues and collecting payments. Import an Excel dues report, keep customer contacts local, record payments with an auditable ledger, and send WhatsApp reminders manually (you review and send in WhatsApp).
 
-## v2.3.0 — Collections Intelligence & Financial Integrity
-- **Advanced Excel import**: pick the sheet, detect the header row automatically, and auto-map columns. Sheet/header/mapping are previewed and can be adjusted manually before importing.
-- **Header aliases + validation**: tolerates common header names (`Customer Code`, `Customer Name`, `0-15`, `16 to 30`, `90+`, `Total Outstanding`, etc.) and reports blocking/warning issues in the preview.
-- **Payment allocation ledger**: payments are allocated against the latest report snapshot and stored as separate allocation rows. Reversed payments stay in the ledger for audit but are excluded from collections.
-- **Customer reconciliation**: customer details show *Billed → Collected → Balance* plus open promises, with a one-tap **Reverse** action (with optional reason).
-- **Promise-to-pay**: record promised amount and due date per customer; open/overdue promises are summarized in History and the customer ledger.
-- **Full versioned backup/restore**: exports numbers, report snapshots + rows, payments, allocations, reminder history, templates, promises and import history. Restore is validated and runs in a single transaction (rollback-safe).
-- **Report comparison**: History compares the latest two imported report totals and highlights the change.
-- **Privacy hardening**: automatic cloud/device backup is disabled for local financial data (`allowBackup=false` + backup/extraction rules).
-- **Safer updater**: points at the canonical repo and verifies the downloaded APK package name + signing certificate against the installed app before install.
-- **Integer-paise everywhere**: UI money rendering now uses integer paise; legacy floating-point money accessors removed.
-- **Cleaner navigation**: removed the duplicate top-bar menu; all actions now live in Settings.
+## Highlights
 
-> Note: Still planned: optional AES-256-GCM passphrase-encrypted backups, full `MainActivity` decomposition, instrumented Room migration tests, and re-enabling R8/minify for release.
+- **Smart dashboard** — outstanding, collected, overdue, 90+ urgent, reminders today, promise follow-ups, and recent payments.
+- **Excel import that fits real reports** — sheet/header detection, auto/manual column mapping, preview, validation, duplicate merge, and import history.
+- **Accurate money handling** — amounts stored as integer paise (`Long`); BigDecimal used only at parse/format boundaries.
+- **Payment ledger** — record payments, allocate to outstanding, reverse with reason, and view billed/collected/balance reconciliation.
+- **Promise-to-pay tracking** — set promise date/amount, track open/kept/broken status.
+- **Reliable reminders** — WhatsApp prefilled message (manual send), cooldown, reminder history, follow-up notes.
+- **Fast search** — case-insensitive, partial, multi-word customer search across Customers, Reminders, and pickers.
+- **Backup & restore** — full local JSON backup/restore with validation and transactional restore.
+- **Privacy by default** — no READ_CONTACTS permission (system contact picker), Android backup disabled for app data, no sensitive logs.
 
-## Core features
-- Import `.xlsx` dues reports (any sheet, auto/manual column mapping).
-- Deduplicate by customer code and merge duplicate rows safely.
-- Save customer mobile numbers once (manual or contact picker, no `READ_CONTACTS` permission).
-- WhatsApp reminder with prefilled message (you press Send in WhatsApp), with sort and reminder cooldown.
-- Dashboard/Reminders filters (scope, due buckets, sort, cooldown) for focused follow-up.
-- Local backup/import of saved numbers; full backup export/restore JSON.
-- Themes: System default (Auto), Green, Blue, Dark, High Contrast.
-- Auto-update check via GitHub Releases (Settings → Check for update).
+## Brand
 
-## Privacy
-- Data stays on-device (Room + local files). No server upload.
-- WhatsApp is opened only when you tap send.
-- Android cloud/device backup of app data is disabled by default.
+Duesy uses the **Intelligent Ledger** identity: a custom geometric **D** monogram with ledger lines and a collection check accent.
 
-## Excel format
-Use the in-app **Download Excel Template** for the standard layout, or import a report with a recognizable header row. Duesy detects the header row across the first rows of the selected sheet and maps columns automatically; you can override any mapping in the import preview. Rows with missing customer code/invalid amounts are skipped and reported.
+| Token | Value | Use |
+|---|---:|---|
+| Primary Emerald | `#087F5B` | Primary actions / brand |
+| Secondary Mint | `#42D6A4` | Progress / accents |
+| Dark Background | `#101B18` | Dark surfaces |
+| Light Background | `#F5FAF7` | App background |
+| Primary Text | `#17231F` | Main text |
+| Secondary Text | `#728078` | Supporting text |
+| Success / Warning / Error | `#16865D` / `#E59A32` / `#D94848` | Status |
 
-## Build (signed release)
-Requirements: Android SDK platform 37.1 + build-tools 36.0.0, JDK 21 (17+), and the included Gradle wrapper (9.9.3).
+See [`DUESY_BRAND_GUIDELINES.md`](DUESY_BRAND_GUIDELINES.md) and [`branding/`](branding/).
+
+## Screens & Workflow
+
+1. **Import report** (Dashboard) — pick `.xlsx`, confirm mapping, import.
+2. **Add numbers** (Customers) — save manually or pick from contacts.
+3. **Remind** (Reminders) — review prefilled WhatsApp message and send manually.
+4. **Record payment** (Customer/ledger) — choose method, allocate, reverse if needed with reason.
+5. **Track promises** — set promise date/amount and mark kept/broken.
+6. **Backup** (Settings) — export/import full backup JSON.
+
+## Excel Import
+
+Use the in-app **Download Excel Template** or import a report with a recognizable header row. Duesy detects headers, auto-maps columns (with manual override), validates rows, merges duplicate customer codes, and shows an import summary. Invalid rows are reported (not silently corrupted).
+
+## Build (Signed Release)
+
+**Requirements:** Android SDK Platform 34/36+, Build-Tools, JDK 17+ (JDK 21 used here), Gradle wrapper.
 
 ```bash
-./gradlew :app:assembleRelease
+./gradlew :app:testDebugUnitTest :app:assembleRelease :app:bundleRelease
 ```
 
-APK output:
-`app/build/outputs/apk/release/app-release.apk`
+Outputs:
+- APK: `app/build/outputs/apk/release/app-release.apk`
+- AAB: `app/build/outputs/bundle/release/app-release.aab`
 
-Signing is read from local `keystore.properties` (ignored by git). Do not commit keystore/secrets.
+Signing is read from local `keystore.properties` (gitignored). **Do not commit keystore/secrets.**
 
-> On Termux/arm64 the SDK's bundled `aapt2` is x86-64 only; set
-> `android.aapt2FromMavenOverride=/path/to/aarch64/aapt2` in `~/.gradle/gradle.properties`.
+> On Termux/arm64 the SDK's bundled `aapt2` may be x86-64 only; set `android.aapt2FromMavenOverride=/path/to/aarch64/aapt2` in `~/.gradle/gradle.properties`.
 
 ## Test
+
 ```bash
 ./gradlew :app:testDebugUnitTest
 ```
 
-## Code quality
-```bash
-./gradlew :app:detekt :app:ktlintCheck   # static analysis (baselined)
-./gradlew :app:jacocoTestReport          # unit-test coverage
-```
+See [`DUESY_TEST_REPORT.md`](DUESY_TEST_REPORT.md) for executed results.
+
+## Project Docs
+
+- [`DUESY_AUDIT_REPORT.md`](DUESY_AUDIT_REPORT.md) — repository audit and baseline
+- [`DUESY_BRAND_GUIDELINES.md`](DUESY_BRAND_GUIDELINES.md) — logo/color/usage rules
+- [`CHANGELOG.md`](CHANGELOG.md) — release history
+- [`DUESY_RELEASE_NOTES.md`](DUESY_RELEASE_NOTES.md) — latest release notes
+- [`DUESY_TEST_REPORT.md`](DUESY_TEST_REPORT.md) — actual test/build evidence
 
 ## Tech
+
 - Kotlin + Jetpack Compose (Material 3)
-- Room (SQLite) with non-destructive migrations (v1 → v2 → v3)
+- Room (SQLite), non-destructive migrations (v1→v2→v3)
 - Apache POI (`poi-ooxml`) for XLSX parsing
 - Gson for backup JSON
-- GitHub Releases for updates
+- Android Storage Access Framework (SAF)
+
+## Privacy & Security
+
+- No customer data uploaded by the app.
+- No READ_CONTACTS permission (ACTION_PICK).
+- Android Auto Backup / device transfer disabled for app data; local backup is user-controlled.
+- Update APK installs verify package name and signing certificate before install.
+- Financial values use integer paise; no floating-point money math.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
