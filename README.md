@@ -36,10 +36,10 @@ Duesy is an Android app for small business collections. It imports an Excel dues
 Use the in-app **Download Excel Template** for the standard layout, or import a report with a recognizable header row. Duesy detects the header row across the first rows of the selected sheet and maps columns automatically; you can override any mapping in the import preview. Rows with missing customer code/invalid amounts are skipped and reported.
 
 ## Build (signed release)
-Requirements: Android SDK, JDK 17, Gradle.
+Requirements: Android SDK platform 36 + build-tools 36.0.0, JDK 21 (17+), and the included Gradle wrapper (9.9.3).
 
 ```bash
-gradle :app:assembleRelease
+./gradlew :app:assembleRelease
 ```
 
 APK output:
@@ -47,9 +47,18 @@ APK output:
 
 Signing is read from local `keystore.properties` (ignored by git). Do not commit keystore/secrets.
 
+> On Termux/arm64 the SDK's bundled `aapt2` is x86-64 only; set
+> `android.aapt2FromMavenOverride=/path/to/aarch64/aapt2` in `~/.gradle/gradle.properties`.
+
 ## Test
 ```bash
-gradle :app:testDebugUnitTest
+./gradlew :app:testDebugUnitTest
+```
+
+## Code quality
+```bash
+./gradlew :app:detekt :app:ktlintCheck   # static analysis (baselined)
+./gradlew :app:jacocoTestReport          # unit-test coverage
 ```
 
 ## Tech
