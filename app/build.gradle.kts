@@ -35,8 +35,8 @@ android {
         applicationId = "in.likith007.duereminders"
         minSdk = 26
         targetSdk = 36
-        versionCode = 35
-        versionName = "2.3.1"
+        versionCode = 36
+        versionName = "2.3.2"
         vectorDrawables { useSupportLibrary = true }
         ksp { arg("room.schemaLocation", "$projectDir/schemas") }
     }

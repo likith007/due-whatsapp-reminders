@@ -2,7 +2,10 @@
 
 Duesy is an Android app for small business collections. It imports an Excel dues report, tracks saved customer WhatsApp numbers locally, records payments, and helps you send WhatsApp payment reminders safely (manual send in WhatsApp).
 
-## What's new in v2.3.1
+## What's new in v2.3.2
+- **Smarter search**: customer search is now case-insensitive and matches partial/multi-word text (e.g. `pet`, `pet shop`, `SHOP` all find `Pet Shop`) across Customers, Reminders, and the contact picker.
+
+## v2.3.1
 - **Promise follow-up on Dashboard**: shows overdue/today promise-to-pay items in the selected dashboard scope, with quick jump to History.
 - **Payment method picker**: record payments with a clear method (Cash/UPI/Bank transfer/Cheque/Card/Other) instead of free-form typing.
 - **Saved filter views**: save/apply/delete quick views for Dashboard and Reminders (scope, due filters, sort, cooldown, city/ASM/search).

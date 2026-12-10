@@ -259,6 +259,13 @@ private fun encodePresets(presets: List<FilterPreset>): String {
     return arr.toString()
 }
 
+
+private fun matchesQuery(query: String, vararg fields: String): Boolean {
+    val tokens = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotBlank() }
+    if (tokens.isEmpty()) return true
+    val hay = fields.joinToString(" ").lowercase()
+    return tokens.all { hay.contains(it) }
+}
 private fun decodePresets(raw: String): List<FilterPreset> = runCatching {
     val arr = org.json.JSONArray(raw)
     buildList {
@@ -420,8 +427,7 @@ fun DueAppScreen(
     val asms = remember(state.reportRows) { listOf("All ASMs") + state.reportRows.map { it.asmName.trim() }.filter { it.isNotBlank() }.distinct().sorted() }
 
     fun matchesFilters(row: CustomerRow): Boolean {
-        val q = state.searchQuery.trim().lowercase()
-        val qOk = q.isBlank() || row.customerNo.lowercase().contains(q) || row.customerName.lowercase().contains(q)
+        val qOk = matchesQuery(state.searchQuery, row.customerName, row.customerNo)
         val cityOk = state.cityFilter == "All Cities" || row.city == state.cityFilter
         val asmOk = state.asmFilter == "All ASMs" || row.asmName == state.asmFilter
         return qOk && cityOk && asmOk
@@ -1075,8 +1081,7 @@ fun DueAppScreen(
         }
         val baseAfterCooldown = if (reminderHideCooldown) baseByPeriod.filterNot(inCooldown) else baseByPeriod
         val filteredReminders = baseAfterCooldown.filter { item ->
-            val q = reminderSearch.trim().lowercase()
-            q.isBlank() || item.row.customerName.lowercase().contains(q) || item.row.customerNo.lowercase().contains(q)
+            matchesQuery(reminderSearch, item.row.customerName, item.row.customerNo)
         }.let { list ->
             when (reminderSort) {
                 "amount" -> list.sortedWith(compareByDescending<DueCustomer> { it.row.totalOutstandingPaise }.thenBy { it.row.customerName.lowercase() })
@@ -1962,10 +1967,7 @@ private fun DashboardScreen(
 
     if (showPicker) {
         val matching = state.reportRows
-            .filter { row ->
-                val q = pickerSearch.trim().lowercase()
-                q.isBlank() || row.customerName.lowercase().contains(q) || row.customerNo.lowercase().contains(q)
-            }
+            .filter { row -> matchesQuery(pickerSearch, row.customerName, row.customerNo, row.city, row.asmName) }
             .sortedWith(compareBy<CustomerRow> { it.customerName.trim().lowercase() }.thenBy { it.customerNo.lowercase() })
         AlertDialog(
             onDismissRequest = { showPicker = false },
