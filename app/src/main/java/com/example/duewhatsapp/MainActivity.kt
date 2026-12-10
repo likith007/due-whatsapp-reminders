@@ -15,8 +15,12 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,6 +42,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.offset
@@ -47,6 +52,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddLink
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Call
@@ -421,6 +427,27 @@ fun DueAppScreen(
         }.getOrNull()
     }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    var navVisible by rememberSaveable { mutableStateOf(true) }
+    var lastNavIndex by remember { mutableStateOf(0) }
+    var lastNavOffset by remember { mutableStateOf(0) }
+    val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    LaunchedEffect(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset, listState.isScrollInProgress, imeVisible) {
+        val index = listState.firstVisibleItemIndex
+        val offset = listState.firstVisibleItemScrollOffset
+        val scrollingDown = index > lastNavIndex || (index == lastNavIndex && offset > lastNavOffset + 12)
+        val scrollingUp = index < lastNavIndex || (index == lastNavIndex && offset < lastNavOffset - 12)
+        val atTop = index == 0 && offset < 24
+        navVisible = when {
+            imeVisible -> true
+            atTop -> true
+            scrollingDown && listState.isScrollInProgress -> false
+            scrollingUp -> true
+            else -> navVisible
+        }
+        lastNavIndex = index
+        lastNavOffset = offset
+    }
+    LaunchedEffect(state.selectedTab) { navVisible = true }
 
 
     val cities = remember(state.reportRows) { listOf("All Cities") + state.reportRows.map { it.city.trim() }.filter { it.isNotBlank() }.distinct().sorted() }
@@ -1006,47 +1033,78 @@ fun DueAppScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text("Duesy", fontWeight = FontWeight.Bold)
-                        Text(
-                            "Last upload: ${Formatters.reportUploadedLabel(state.lastReportSavedAt)}",
-                            style = MaterialTheme.typography.bodySmall,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+            AnimatedVisibility(
+                visible = navVisible,
+                enter = slideInVertically(initialOffsetY = { -it }) + fadeIn(),
+                exit = slideOutVertically(targetOffsetY = { -it }) + fadeOut()
+            ) {
+                TopAppBar(
+                    title = {
+                        Column {
+                            Text("Duesy", fontWeight = FontWeight.Bold)
+                            Text(
+                                "Last upload: ${Formatters.reportUploadedLabel(state.lastReportSavedAt)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = Color.Transparent,
+                        titleContentColor = Color.White,
+                        actionIconContentColor = Color.White
+                    ),
+                    modifier = Modifier.background(
+                        Brush.horizontalGradient(
+                            listOf(Color(0xFF065F46), Color(0xFF087F5B), Color(0xFF42D6A4))
                         )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Transparent,
-                    titleContentColor = Color.White,
-                    actionIconContentColor = Color.White
-                ),
-                modifier = Modifier.background(
-                    Brush.horizontalGradient(
-                        listOf(Color(0xFF087F5B), Color(0xFF42D6A4))
                     )
                 )
-            )
+            }
         },
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                val items = listOf(
-                    Triple(0, "Dashboard", Icons.Default.Dashboard),
-                    Triple(1, "Reminders", Icons.Default.NotificationsActive),
-                    Triple(2, "Customers", Icons.Default.People),
-                    Triple(3, "History", Icons.Default.History),
-                    Triple(4, "Settings", Icons.Default.Settings),
-                )
-                items.forEach { (idx, label, icon) ->
-                    NavigationBarItem(
-                        selected = state.selectedTab == idx,
-                        onClick = { vm.onTabChange(idx) },
-                        icon = { Icon(icon, contentDescription = label) },
-                        label = { Text(label, maxLines = 1) }
+            AnimatedVisibility(
+                visible = navVisible,
+                enter = slideInVertically(initialOffsetY = { it / 2 }) + fadeIn(),
+                exit = slideOutVertically(targetOffsetY = { it / 2 }) + fadeOut()
+            ) {
+                NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                    val items = listOf(
+                        Triple(0, "Dashboard", Icons.Default.Dashboard),
+                        Triple(1, "Reminders", Icons.Default.NotificationsActive),
+                        Triple(2, "Customers", Icons.Default.People),
+                        Triple(3, "History", Icons.Default.History),
+                        Triple(4, "Settings", Icons.Default.Settings),
                     )
+                    items.forEach { (idx, label, icon) ->
+                        NavigationBarItem(
+                            selected = state.selectedTab == idx,
+                            onClick = { vm.onTabChange(idx); navVisible = true },
+                            icon = { Icon(icon, contentDescription = label) },
+                            label = { Text(label, maxLines = 1) }
+                        )
+                    }
+                }
+            }
+        },
+        floatingActionButton = {
+            var fabOpen by remember { mutableStateOf(false) }
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                AnimatedVisibility(visible = fabOpen, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SmallFabAction("Import Excel", Icons.Default.UploadFile) { fabOpen = false; excelPicker.launch(arrayOf("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-excel", "*/*")) }
+                        SmallFabAction("Add customer", Icons.Default.PersonAdd) { fabOpen = false; vm.onTabChange(2) }
+                        SmallFabAction("Reminders", Icons.Default.NotificationsActive) { fabOpen = false; vm.onTabChange(1) }
+                    }
+                }
+                androidx.compose.material3.FloatingActionButton(
+                    onClick = { fabOpen = !fabOpen },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                ) {
+                    Icon(if (fabOpen) Icons.Default.Close else Icons.Default.Add, contentDescription = if (fabOpen) "Close quick actions" else "Quick actions")
                 }
             }
         },
@@ -1492,6 +1550,18 @@ private fun ManualPhoneDialog(
     )
 }
 
+
+@Composable
+private fun SmallFabAction(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp, shadowElevation = 2.dp) {
+            Text(label, modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+        }
+        androidx.compose.material3.SmallFloatingActionButton(onClick = onClick, containerColor = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer) {
+            Icon(icon, contentDescription = label)
+        }
+    }
+}
 
 @Composable
 private fun LinearLoadingBar() {
@@ -2080,20 +2150,36 @@ private fun DashboardScreen(
                 Text("Showing $scopeLabel • ${rows.size} of ${state.reportRows.size} customers", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
-                        Text("D", color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.ExtraBold)
+        Card(
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.Transparent)
+        ) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .background(
+                        Brush.linearGradient(listOf(Color(0xFF065F46), Color(0xFF087F5B), Color(0xFF42D6A4))),
+                        RoundedCornerShape(24.dp)
+                    )
+                    .padding(18.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+                            Text("D", color = Color.White, fontWeight = FontWeight.ExtraBold)
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text("Duesy Smart Collections", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = Color.White)
+                            Text("The Intelligent Ledger", style = MaterialTheme.typography.labelMedium, color = Color(0xFFD1FAE5))
+                        }
                     }
-                    Column {
-                        Text("Duesy Smart Collections", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                        Text("The Intelligent Ledger", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha=0.85f))
-                    }
+                    Text(if (latest != null) "Latest report: ${latest.fileName ?: "Report"} • ${Formatters.dateTime(latest.importedAt)}" else "No report imported yet", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.88f))
+                    Spacer(Modifier.height(4.dp))
+                    Text("Current outstanding ($scopeLabel)", style = MaterialTheme.typography.labelMedium, color = Color(0xFFD1FAE5))
+                    Text(Formatters.inrPaise(totalOutstanding), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, color = Color.White)
+                    val collected = Formatters.inrPaise(paymentsTotal)
+                    Text("Collected recorded: $collected", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.9f))
                 }
-                Text(if (latest != null) "Latest report: ${latest.fileName ?: "Report"} • ${Formatters.dateTime(latest.importedAt)}" else "No report imported yet", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                Text("Current outstanding ($scopeLabel)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
-                Text(Formatters.inrPaise(totalOutstanding), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onPrimaryContainer)
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
