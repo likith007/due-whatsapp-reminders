@@ -2,7 +2,13 @@
 
 Duesy is an Android app for small business collections. It imports an Excel dues report, tracks saved customer WhatsApp numbers locally, records payments, and helps you send WhatsApp payment reminders safely (manual send in WhatsApp).
 
-## What's new in v2.3.0 — Collections Intelligence & Financial Integrity
+## What's new in v2.3.1
+- **Promise follow-up on Dashboard**: shows overdue/today promise-to-pay items in the selected dashboard scope, with quick jump to History.
+- **Payment method picker**: record payments with a clear method (Cash/UPI/Bank transfer/Cheque/Card/Other) instead of free-form typing.
+- **Saved filter views**: save/apply/delete quick views for Dashboard and Reminders (scope, due filters, sort, cooldown, city/ASM/search).
+- **Polish**: backup reminder snoozes after "Backup now"; in-app instructions/docs refreshed.
+
+## v2.3.0 — Collections Intelligence & Financial Integrity
 - **Advanced Excel import**: pick the sheet, detect the header row automatically, and auto-map columns. Sheet/header/mapping are previewed and can be adjusted manually before importing.
 - **Header aliases + validation**: tolerates common header names (`Customer Code`, `Customer Name`, `0-15`, `16 to 30`, `90+`, `Total Outstanding`, etc.) and reports blocking/warning issues in the preview.
 - **Payment allocation ledger**: payments are allocated against the latest report snapshot and stored as separate allocation rows. Reversed payments stay in the ledger for audit but are excluded from collections.
@@ -15,7 +21,7 @@ Duesy is an Android app for small business collections. It imports an Excel dues
 - **Integer-paise everywhere**: UI money rendering now uses integer paise; legacy floating-point money accessors removed.
 - **Cleaner navigation**: removed the duplicate top-bar menu; all actions now live in Settings.
 
-> Note: v2.3.0 is a substantial incremental release. Still planned: optional AES-256-GCM passphrase-encrypted backups, full `MainActivity` decomposition, instrumented Room migration tests, and re-enabling R8/minify for release.
+> Note: Still planned: optional AES-256-GCM passphrase-encrypted backups, full `MainActivity` decomposition, instrumented Room migration tests, and re-enabling R8/minify for release.
 
 ## Core features
 - Import `.xlsx` dues reports (any sheet, auto/manual column mapping).
