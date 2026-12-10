@@ -3,35 +3,21 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path
-        android:fillColor="#11A39A"
-        android:pathData="M20,12h68c6.6,0 12,5.4 12,12v60c0,6.6 -5.4,12 -12,12H20c-6.6,0 -12,-5.4 -12,-12V24c0,-6.6 5.4,-12 12,-12z"/>
-    <path
-        android:fillColor="#0D7F78"
-        android:fillAlpha="0.35"
-        android:pathData="M88,12c6.6,0 12,5.4 12,12v8L66,12z"/>
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M28,30h36c5.5,0 10,4.5 10,10v20c0,5.5 -4.5,10 -10,10H46l-10,10v-10h-8c-5.5,0 -10,-4.5 -10,-10V40c0,-5.5 4.5,-10 10,-10z"/>
-    <path
-        android:fillColor="#D7F3EF"
-        android:pathData="M34,39h28a2.5,2.5 0 0 1 0,5H34a2.5,2.5 0 0 1 0,-5z"/>
-    <path
-        android:fillColor="#D7F3EF"
-        android:pathData="M34,50h20a2.5,2.5 0 0 1 0,5H34a2.5,2.5 0 0 1 0,-5z"/>
-    <path
-        android:fillColor="#F4B740"
-        android:pathData="M72,56m-14,0a14,14 0 1,0 28,0a14,14 0 1,0 -28,0"/>
-    <path
-        android:fillColor="#FFF3CC"
-        android:pathData="M72,56m-9.5,0a9.5,9.5 0 1,0 19,0a9.5,9.5 0 1,0 -19,0"/>
-    <path
-        android:fillColor="#9A5B00"
-        android:pathData="M66.5,50h11a1.8,1.8 0 0 1 0,3.6h-3.2c0.7,0.8 1.2,1.8 1.4,2.9h1.8a1.8,1.8 0 0 1 0,3.6h-1.9c-0.7,3.2 -3.3,5.6 -6.8,6.1l5.7,5.7 -2.5,2.5 -9.4,-9.4v-2.2h4.2c1.7,0 3.1,-1 3.8,-2.7h-4.1a1.8,1.8 0 0 1 0,-3.6h4.1c-0.7,-1.1 -1.9,-1.8 -3.4,-1.8h-0.7a1.8,1.8 0 0 1 0,-3.6z"/>
-    <path
-        android:fillColor="#2ECC71"
-        android:pathData="M79,73m-8,0a8,8 0 1,0 16,0a8,8 0 1,0 -16,0"/>
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M75.3,73.1l2.2,2.2 4.8,-5.2 1.8,1.7 -6.6,7.1 -4,-4z"/>
+    <!-- Round candy background -->
+    <path android:fillColor="#7C4DFF" android:pathData="M54,4a50,50 0,1 0,0 100a50,50 0,1 0,0 -100z"/>
+    <path android:fillColor="#FF6FB5" android:fillAlpha="0.95" android:pathData="M104,54a50,50 0,0 1,-50 50a50,50 0,0 1,-46.2 -30.8C18,82 35,88 54,88c18,0 34,-5.5 44.5,-14.5A49.8,49.8 0,0 0,104 54z"/>
+    <path android:fillColor="#FF8CCB" android:fillAlpha="0.45" android:pathData="M10,32C18,18 34.5,8 54,8c19.5,0 36,10 44,24c-10,10 -26,16 -44,16c-18,0 -34,-6 -44,-16z"/>
+    <path android:fillColor="#FFFFFF" android:fillAlpha="0.10" android:pathData="M28,78m-8,0a8,8 0,1 0,16 0a8,8 0,1 0,-16 0"/>
+    <path android:fillColor="#FFFFFF" android:fillAlpha="0.10" android:pathData="M82,30m-6,0a6,6 0,1 0,12 0a6,6 0,1 0,-12 0"/>
+    <!-- Chat bubble -->
+    <path android:fillColor="#FFFFFF" android:pathData="M30,34h30c6.1,0 11,4.9 11,11v14c0,6.1 -4.9,11 -11,11H46l-9,9v-9h-7c-6.1,0 -11,-4.9 -11,-11V45c0,-6.1 4.9,-11 11,-11z"/>
+    <path android:fillColor="#E8DDFF" android:pathData="M36,43h20a2.4,2.4 0 0 1 0,4.8H36a2.4,2.4 0 0 1 0,-4.8z"/>
+    <path android:fillColor="#E8DDFF" android:pathData="M36,53h13a2.4,2.4 0 0 1 0,4.8H36a2.4,2.4 0 0 1 0,-4.8z"/>
+    <!-- Coin -->
+    <path android:fillColor="#FFD166" android:pathData="M70,58m-13,0a13,13 0,1 0,26 0a13,13 0,1 0,-26 0"/>
+    <path android:fillColor="#FFF3BF" android:pathData="M70,58m-8.8,0a8.8,8.8 0,1 0,17.6 0a8.8,8.8 0,1 0,-17.6 0"/>
+    <path android:fillColor="#8A4B00" android:pathData="M64.8,52.2h10.5a1.7,1.7 0 0 1 0,3.4h-3.0c0.7,0.8 1.1,1.7 1.3,2.8h1.7a1.7,1.7 0 0 1 0,3.4h-1.8c-0.7,3.0 -3.1,5.2 -6.4,5.7l5.4,5.4 -2.4,2.4 -8.9,-8.9v-2.1h4.0c1.6,0 2.9,-1.0 3.6,-2.5h-3.9a1.7,1.7 0 0 1 0,-3.4h3.9c-0.7,-1.0 -1.8,-1.7 -3.2,-1.7h-0.7a1.7,1.7 0 0 1 0,-3.4z"/>
+    <!-- Check badge -->
+    <path android:fillColor="#25D366" android:pathData="M78,74m-7.5,0a7.5,7.5 0,1 0,15 0a7.5,7.5 0,1 0,-15 0"/>
+    <path android:fillColor="#FFFFFF" android:pathData="M74.4,74.1l2.1,2.1 4.7,-5.0 1.7,1.6 -6.4,6.8 -3.8,-3.8z"/>
 </vector>

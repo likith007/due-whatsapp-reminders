@@ -1,0 +1,14 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Candy gradient-feel background -->
+    <path android:fillColor="#7C4DFF" android:pathData="M0,0h108v108H0z"/>
+    <path android:fillColor="#FF6FB5" android:fillAlpha="0.95" android:pathData="M108,0L108,72C92,84 72,92 52,92C32,92 14,84 0,70L0,0Z"/>
+    <path android:fillColor="#FF8CCB" android:fillAlpha="0.55" android:pathData="M0,0H108V46C94,58 74,66 54,66C34,66 16,58 0,46Z"/>
+    <!-- soft candy bubbles -->
+    <path android:fillColor="#FFFFFF" android:fillAlpha="0.10" android:pathData="M18,78m-10,0a10,10 0,1 0,20 0a10,10 0,1 0,-20 0"/>
+    <path android:fillColor="#FFFFFF" android:fillAlpha="0.10" android:pathData="M90,24m-8,0a8,8 0,1 0,16 0a8,8 0,1 0,-16 0"/>
+    <path android:fillColor="#FFFFFF" android:fillAlpha="0.08" android:pathData="M84,86m-14,0a14,14 0,1 0,28 0a14,14 0,1 0,-28 0"/>
+</vector>
