@@ -12,6 +12,12 @@
   <img alt="License" src="https://img.shields.io/badge/License-MIT-728078" />
 </p>
 
+<p align="center">
+  <a href="https://github.com/likith007/duesy-smart-collections/releases/latest">Download latest release</a> ·
+  <a href="DUESY_BRAND_GUIDELINES.md">Brand guidelines</a> ·
+  <a href="CHANGELOG.md">Changelog</a>
+</p>
+
 Duesy is a privacy-first Android app for tracking customer dues and collecting payments. Import an Excel dues report, keep customer contacts local, record payments with an auditable ledger, and send WhatsApp reminders manually (you review and send in WhatsApp).
 
 ## Highlights
