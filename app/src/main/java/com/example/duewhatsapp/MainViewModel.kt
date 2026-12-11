@@ -165,6 +165,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun onTabChange(v: Int) { selectedTab.value = v }
     fun clearError() { error.value = null }
     fun clearMessage() { message.value = null }
+    fun reportMessage(text: String) { message.value = text }
 
     fun importExcel(uri: Uri, displayName: String?) {
         if (loading.value) return
@@ -344,6 +345,34 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             loading.value = true; error.value = null
             try { val count = repo.exportBackup(uri); message.value = "Backup saved ($count customers)."; onDone?.invoke(count) }
             catch (e: Exception) { error.value = "Backup export failed: ${e.message ?: "unknown error"}" }
+            finally { loading.value = false }
+        }
+    }
+    fun exportOverdueCsv(uri: Uri, onDone: (() -> Unit)? = null) {
+        viewModelScope.launch {
+            loading.value = true; error.value = null
+            try {
+                val csv = repo.exportOverdueCsv()
+                getApplication<Application>().contentResolver.openOutputStream(uri, "wt")?.use { out ->
+                    out.write(csv.toByteArray(Charsets.UTF_8))
+                } ?: error("Unable to open destination for export.")
+                message.value = "Overdue report CSV exported."
+                onDone?.invoke()
+            } catch (e: Exception) { error.value = "Export failed: ${e.message ?: "unknown error"}" }
+            finally { loading.value = false }
+        }
+    }
+    fun exportPaymentsCsv(uri: Uri, onDone: (() -> Unit)? = null) {
+        viewModelScope.launch {
+            loading.value = true; error.value = null
+            try {
+                val csv = repo.exportPaymentsCsv()
+                getApplication<Application>().contentResolver.openOutputStream(uri, "wt")?.use { out ->
+                    out.write(csv.toByteArray(Charsets.UTF_8))
+                } ?: error("Unable to open destination for export.")
+                message.value = "Payments CSV exported."
+                onDone?.invoke()
+            } catch (e: Exception) { error.value = "Export failed: ${e.message ?: "unknown error"}" }
             finally { loading.value = false }
         }
     }

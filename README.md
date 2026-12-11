@@ -8,7 +8,7 @@
 <p align="center">
   <img alt="Platform" src="https://img.shields.io/badge/Platform-Android-087F5B" />
   <img alt="UI" src="https://img.shields.io/badge/UI-Jetpack%20Compose-42D6A4" />
-  <img alt="Version" src="https://img.shields.io/badge/Version-2.5.0-17231F" />
+  <img alt="Version" src="https://img.shields.io/badge/Version-2.6.0-17231F" />
   <img alt="License" src="https://img.shields.io/badge/License-MIT-728078" />
 </p>
 
@@ -20,12 +20,15 @@
 
 Duesy is a privacy-first Android app for tracking customer dues and collecting payments. Import an Excel dues report, keep customer contacts local, record payments with an auditable ledger, and send WhatsApp reminders manually (you review and send in WhatsApp).
 
-## What's New in v2.5.0
+## What's New in v2.6.0
 
-- **Premium emerald gradient UI** — polished gradient top bar and outstanding-balance hero card.
-- **Intelligent auto-hiding navigation** — top/bottom chrome hides on downward scroll and reappears on upward scroll, top, tab change, or when keyboard is visible.
-- **Quick actions FAB** — animated floating action for Import Excel, Add customer, and Reminders.
-- **Smarter search** — case-insensitive, partial, multi-word matching across Customers/Reminders/pickers.
+- **Actionable dashboard** — stat cards deep-link to filtered work queues; aging snapshot (0-30/31-60/61-90/90+).
+- **Faster collection flow** — quick actions + animated FAB, clearer empty states, clear-filters controls.
+- **Payment bottom sheet** — record payments with remaining-after-payment preview (paise-safe, no silent invalid-to-zero).
+- **Promise-to-pay tracking** — set promise date/amount from customer detail; track open/overdue/kept/broken in History.
+- **Reminder preview** — edit WhatsApp message before launch; confirm sent/not sent; recent reminder timeline in customer detail.
+- **Exports** — Payments CSV and Overdue Report CSV via local SAF export.
+- **UI/accessibility polish** — scrollable detail dialogs, copy payment details, clearer icon labels, loading skeletons.
 
 ## Highlights
 

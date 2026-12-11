@@ -48,6 +48,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -75,6 +76,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -88,6 +90,9 @@ import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -332,6 +337,12 @@ fun DueAppScreen(
     val exportFullBackupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) vm.exportFullBackup(uri)
     }
+    val exportPaymentsCsvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        if (uri != null) vm.exportPaymentsCsv(uri)
+    }
+    val exportOverdueCsvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        if (uri != null) vm.exportOverdueCsv(uri)
+    }
     val exportBackupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) vm.exportBackup(uri) { _ ->
             val p = AppPrefs(context.applicationContext)
@@ -482,7 +493,7 @@ fun DueAppScreen(
             icon = { Icon(Icons.Default.ContactPhone, contentDescription = null) },
             title = { Text("Save this number?", fontWeight = FontWeight.Bold) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Please check details before saving.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(4.dp))
                     InfoLine("Name", pending.customerName)
@@ -552,7 +563,7 @@ fun DueAppScreen(
         val sheets = importSession?.workbook?.sheets ?: preview.sheets
         AlertDialog(
             onDismissRequest = { vm.dismissImportPreview() },
-            icon = { Icon(Icons.Default.UploadFile, contentDescription = null) },
+            icon = { Icon(Icons.Default.UploadFile, contentDescription = "Import Excel") },
             title = { Text("Import preview", fontWeight = FontWeight.Bold) },
             text = {
                 Column(
@@ -636,17 +647,21 @@ fun DueAppScreen(
 
     val payRow = showPaymentDialogFor
     if (payRow != null) {
-        PaymentDialog(row = payRow, onDismiss = { showPaymentDialogFor = null }, onSave = { amountPaise, method, ref, note, paidAt ->
-            vm.addPayment(payRow.customerNo, payRow.customerName, amountPaise, method, ref, note, paidAt)
-            showPaymentDialogFor = null
-        })
+        ModalBottomSheet(onDismissRequest = { showPaymentDialogFor = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+            PaymentSheet(row = payRow, onDismiss = { showPaymentDialogFor = null }, onSave = { amountPaise, method, ref, note, paidAt ->
+                vm.addPayment(payRow.customerNo, payRow.customerName, amountPaise, method, ref, note, paidAt)
+                showPaymentDialogFor = null
+            })
+        }
     }
     val promiseRow = showPromiseDialogFor
     if (promiseRow != null) {
-        PromiseDialog(row = promiseRow, onDismiss = { showPromiseDialogFor = null }, onSave = { amountPaise, dueDate, remark ->
-            vm.addPromise(promiseRow.customerNo, promiseRow.customerName, amountPaise, dueDate, remark)
-            showPromiseDialogFor = null
-        })
+        ModalBottomSheet(onDismissRequest = { showPromiseDialogFor = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+            PromiseSheet(row = promiseRow, onDismiss = { showPromiseDialogFor = null }, onSave = { amountPaise, dueDate, remark ->
+                vm.addPromise(promiseRow.customerNo, promiseRow.customerName, amountPaise, dueDate, remark)
+                showPromiseDialogFor = null
+            })
+        }
     }
     val reverseTarget = reversePaymentTarget
     if (reverseTarget != null) {
@@ -689,7 +704,7 @@ fun DueAppScreen(
             icon = { Icon(Icons.Default.Info, contentDescription = null) },
             title = { Text(r.customerName, fontWeight = FontWeight.Bold) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Code: ${r.customerNo}", style = MaterialTheme.typography.bodySmall)
                     Text("City: ${r.city.ifBlank { "-" }}  •  ASM: ${r.asmName.ifBlank { "-" }}", style = MaterialTheme.typography.bodySmall)
                     HorizontalDivider()
@@ -734,6 +749,8 @@ fun DueAppScreen(
                     Text("Bank: ${r.bankName.ifBlank { "-" }}", style = MaterialTheme.typography.bodySmall)
                     val p = detailItem.phoneNumber
                     if (!p.isNullOrBlank()) Text("Mobile: ${Formatters.displayPhone(p)}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                    val copyDetails = listOf("Customer: ${r.customerName}", "Code: ${r.customerNo}", "Outstanding: ${Formatters.inrPaise(r.totalOutstandingPaise)}", "A/C: ${r.virtualAccountNo.ifBlank { "-" }}", "IFSC: ${r.bankIfsc.ifBlank { "-" }}", "Beneficiary: ${r.beneficiaryName.ifBlank { "-" }}", "Bank: ${r.bankName.ifBlank { "-" }}").joinToString("\n")
+                    TextButton(onClick = { clipboard.setText(AnnotatedString(copyDetails)); vm.reportMessage("Payment details copied") }) { Icon(Icons.Default.ContentCopy, null); Spacer(Modifier.width(6.dp)); Text("Copy details") }
                     if (custPayments.isNotEmpty()) {
                         HorizontalDivider()
                         Text("Recent payments", fontWeight = FontWeight.SemiBold)
@@ -754,6 +771,15 @@ fun DueAppScreen(
                             }
                         }
                     }
+                    val custReminders = state.reminderEvents.filter { it.customerNo == r.customerNo }.take(3)
+                    if (custReminders.isNotEmpty()) {
+                        HorizontalDivider()
+                        Text("Recent reminders", fontWeight = FontWeight.SemiBold)
+                        custReminders.forEach { ev ->
+                            val label = when (ev.status) { "WHATSAPP_LAUNCHED" -> "Launched"; "USER_CONFIRMED_SENT" -> "Sent"; "NOT_SENT" -> "Not sent"; "FAILED_TO_LAUNCH" -> "Failed"; else -> ev.status }
+                            Text("${Formatters.dateTime(ev.createdAt)} • $label • ${Formatters.inrPaise(ev.amountPaise)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
                 }
             },
             confirmButton = {
@@ -772,41 +798,36 @@ fun DueAppScreen(
     }
     if (pendingSendItem != null) {
         val phone = pendingSendItem.phoneNumber
-        val msg = MessageBuilder.build(pendingSendItem.row)
-        AlertDialog(
-            onDismissRequest = { pendingSend = null },
-            icon = { Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null) },
-            title = { Text("Send WhatsApp reminder?", fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("${pendingSendItem.row.customerName} (${pendingSendItem.row.customerNo})", fontWeight = FontWeight.SemiBold)
-                    Text("Number: ${Formatters.displayPhone(phone ?: "")}", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Surface(color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f), shape = RoundedCornerShape(12.dp)) {
-                        Text(msg, modifier = Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
-                    }
-                    Text("WhatsApp will open. You press Send there.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            },
-            confirmButton = {
-                Button(onClick = {
-                    if (phone.isNullOrBlank()) {
-                        Toast.makeText(context, "Mobile number not saved.", Toast.LENGTH_SHORT).show()
-                    } else {
-                        val attemptId = vm.createReminderEvent(pendingSendItem.row, phone, msg)
-                        val opened = sendWhatsApp(context, phone, msg)
-                        if (opened) {
-                            vm.markReminderLaunched(attemptId)
-                            pendingReminderAttemptId = attemptId
-                            Toast.makeText(context, "WhatsApp opened. Confirm send when you return.", Toast.LENGTH_SHORT).show()
+        var msg by rememberSaveable(pendingSendItem.row.customerNo, pendingSendItem.phoneNumber) { mutableStateOf(MessageBuilder.build(pendingSendItem.row)) }
+        ModalBottomSheet(onDismissRequest = { pendingSend = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Send WhatsApp reminder", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text("${pendingSendItem.row.customerName} (${pendingSendItem.row.customerNo})", fontWeight = FontWeight.SemiBold)
+                Text("Number: ${Formatters.displayPhone(phone ?: "")}", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(value = msg, onValueChange = { msg = it }, label = { Text("Message (editable)") }, modifier = Modifier.fillMaxWidth(), minLines = 4)
+                Text("WhatsApp will open with this message. You press Send there.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton(onClick = { pendingSend = null }, modifier = Modifier.weight(1f)) { Text("Cancel") }
+                    Button(onClick = {
+                        if (phone.isNullOrBlank()) {
+                            Toast.makeText(context, "Mobile number not saved.", Toast.LENGTH_SHORT).show()
                         } else {
-                            vm.markReminderFailed(attemptId, "Could not open WhatsApp")
+                            val attemptId = vm.createReminderEvent(pendingSendItem.row, phone, msg)
+                            val opened = sendWhatsApp(context, phone, msg)
+                            if (opened) {
+                                vm.markReminderLaunched(attemptId)
+                                pendingReminderAttemptId = attemptId
+                                Toast.makeText(context, "WhatsApp opened. Confirm send when you return.", Toast.LENGTH_SHORT).show()
+                            } else {
+                                vm.markReminderFailed(attemptId, "Could not open WhatsApp")
+                            }
                         }
-                    }
-                    pendingSend = null
-                }) { Text("Open WhatsApp") }
-            },
-            dismissButton = { TextButton(onClick = { pendingSend = null }) { Text("Cancel") } }
-        )
+                        pendingSend = null
+                    }, modifier = Modifier.weight(1f), enabled = msg.isNotBlank()) { Text("Open WhatsApp") }
+                }
+                Spacer(Modifier.height(8.dp))
+            }
+        }
     }
 
     if (showUpdateDialog && updateInfo != null) {
@@ -981,7 +1002,7 @@ fun DueAppScreen(
             icon = { Icon(Icons.Default.Info, contentDescription = null) },
             title = { Text("About", fontWeight = FontWeight.Bold) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Duesy v${BuildConfig.VERSION_NAME}")
                     Text("Package: ${context.packageName}", style = MaterialTheme.typography.bodySmall)
                     Text("Data stays on your device. No server upload.", style = MaterialTheme.typography.bodySmall)
@@ -1215,7 +1236,7 @@ fun DueAppScreen(
                                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).height(52.dp),
                                     shape = RoundedCornerShape(14.dp)
                                 ) {
-                                    Icon(Icons.Default.UploadFile, contentDescription = null); Spacer(Modifier.width(8.dp))
+                                    Icon(Icons.Default.UploadFile, contentDescription = "Import Excel"); Spacer(Modifier.width(8.dp))
                                     Text("Upload Excel")
                                 }
                                 Text("Use template format or a report with clear headers. You can map columns during import.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 20.dp))
@@ -1350,6 +1371,9 @@ fun DueAppScreen(
                                     FilterDropdown("City", state.cityFilter, cities, vm::onCityFilterChange, Modifier.weight(1f))
                                     FilterDropdown("ASM", state.asmFilter, asms, vm::onAsmFilterChange, Modifier.weight(1f))
                                 }
+                                if (state.cityFilter != "All" || state.asmFilter != "All" || state.searchQuery.isNotBlank() || customerBalanceFilter != "all" || addNumberFilter != "all") {
+                                    TextButton(onClick = { vm.onSearchQueryChange(""); vm.onCityFilterChange("All"); vm.onAsmFilterChange("All"); customerBalanceFilter = "all"; addNumberFilter = "all" }) { Text("Clear filters") }
+                                }
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
                                     listOf(
                                         "all" to "All balances",
@@ -1388,7 +1412,7 @@ fun DueAppScreen(
                     item { HistoryScreen(state = state, onUpdatePromiseStatus = { id, status -> vm.updatePromiseStatus(id, status) }) }
                 }
                 4 -> { // Settings
-                    item { SettingsScreen(state = state, onTheme = { showThemeDialog = true }, onExport = { exportBackupNow("duesy_backup_${SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())}.json") }, onExportFull = { exportFullBackupLauncher.launch("duesy_full_backup_${SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())}.json") }, onImport = { importBackupLauncher.launch(arrayOf("application/json","text/*","*/*")) }, onTemplate = { downloadTemplateLauncher.launch("DueReminders_Excel_Template.xlsx") }, onCheckUpdate = { checkUpdates(manual = true) }, onAbout = { showAbout = true }, onInstructions = { showInstructions = true }, onClearReport = { showClearReportConfirm = true }) }
+                    item { SettingsScreen(state = state, onTheme = { showThemeDialog = true }, onExport = { exportBackupNow("duesy_backup_${SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())}.json") }, onExportFull = { exportFullBackupLauncher.launch("duesy_full_backup_${SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())}.json") }, onExportPaymentsCsv = { exportPaymentsCsvLauncher.launch("duesy_payments_${SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())}.csv") }, onExportOverdueCsv = { exportOverdueCsvLauncher.launch("duesy_overdue_${SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())}.csv") }, onImport = { importBackupLauncher.launch(arrayOf("application/json","text/*","*/*")) }, onTemplate = { downloadTemplateLauncher.launch("DueReminders_Excel_Template.xlsx") }, onCheckUpdate = { checkUpdates(manual = true) }, onAbout = { showAbout = true }, onInstructions = { showInstructions = true }, onClearReport = { showClearReportConfirm = true }) }
                 }
             }
         }
@@ -1552,6 +1576,21 @@ private fun ManualPhoneDialog(
 
 
 @Composable
+private fun AgingRow(label: String, amountPaise: Long, color: Color, onClick: (() -> Unit)? = null) {
+    Row(
+        Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable { onClick() } else Modifier).padding(vertical = 2.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.size(8.dp).clip(CircleShape).background(color))
+            Text(label, style = MaterialTheme.typography.bodyMedium, color = if (onClick != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+        }
+        Text(Formatters.inrPaise(amountPaise), fontWeight = FontWeight.SemiBold, color = if (amountPaise > 0) color else MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
 private fun SmallFabAction(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp, shadowElevation = 2.dp) {
@@ -1565,12 +1604,19 @@ private fun SmallFabAction(label: String, icon: androidx.compose.ui.graphics.vec
 
 @Composable
 private fun LinearLoadingBar() {
-    Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
             Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                 Spacer(Modifier.width(10.dp))
-                Text("Please wait...", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                Text("Loading...", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
+            }
+        }
+        Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.fillMaxWidth(0.45f).height(14.dp).clip(RoundedCornerShape(6.dp)).background(MaterialTheme.colorScheme.surfaceVariant))
+                Box(Modifier.fillMaxWidth(0.75f).height(22.dp).clip(RoundedCornerShape(6.dp)).background(MaterialTheme.colorScheme.surfaceVariant))
+                Box(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(6.dp)).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha=0.7f)))
             }
         }
     }
@@ -1597,8 +1643,10 @@ private fun SummaryTiles(
 }
 
 @Composable
-private fun BigStatTile(title: String, value: String, bg: Color, fg: Color, modifier: Modifier = Modifier) {
+private fun BigStatTile(title: String, value: String, bg: Color, fg: Color, modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
     Card(
+        onClick = { onClick?.invoke() },
+        enabled = onClick != null,
         modifier = modifier,
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -1609,6 +1657,10 @@ private fun BigStatTile(title: String, value: String, bg: Color, fg: Color, modi
             Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(8.dp))
             Text(value, style = MaterialTheme.typography.headlineSmall, color = fg, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (onClick != null) {
+                Spacer(Modifier.height(4.dp))
+                Text("Tap to view", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+            }
         }
     }
 }
@@ -2183,16 +2235,16 @@ private fun DashboardScreen(
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-            BigStatTile("Total\nCustomers", rows.size.toString(), MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.secondary, Modifier.weight(1f))
-            BigStatTile("Overdue\nCustomers", overdueCustomers.toString(), Color(0xFFE35D5D).copy(alpha=0.10f), Color(0xFFE35D5D), Modifier.weight(1f))
+            BigStatTile("Total\nCustomers", rows.size.toString(), MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.secondary, Modifier.weight(1f), onClick = onOpenCustomers)
+            BigStatTile("Overdue\nCustomers", overdueCustomers.toString(), Color(0xFFE35D5D).copy(alpha=0.10f), Color(0xFFE35D5D), Modifier.weight(1f), onClick = { onBalanceFilterChange("overdue"); onOpenReminders() })
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-            BigStatTile("Overdue\n31+ Amount", Formatters.inrPaise(totalOverdue), Color(0xFFE59A32).copy(alpha=0.10f), Color(0xFFD94848), Modifier.weight(1f))
-            BigStatTile("Recorded\nPayments", Formatters.inrPaise(paymentsTotal), Color(0xFF4CAF7A).copy(alpha=0.12f), Color(0xFF16865D), Modifier.weight(1f))
+            BigStatTile("Overdue\n31+ Amount", Formatters.inrPaise(totalOverdue), Color(0xFFE59A32).copy(alpha=0.10f), Color(0xFFD94848), Modifier.weight(1f), onClick = { onBalanceFilterChange("overdue"); onOpenReminders() })
+            BigStatTile("Recorded\nPayments", Formatters.inrPaise(paymentsTotal), Color(0xFF4CAF7A).copy(alpha=0.12f), Color(0xFF16865D), Modifier.weight(1f), onClick = onOpenHistory)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-            BigStatTile("90+ Urgent\nCustomers", above90Customers.toString(), Color(0xFFD94848).copy(alpha=0.10f), Color(0xFFD94848), Modifier.weight(1f))
-            BigStatTile("Reminders\nToday", remindersToday.toString(), MaterialTheme.colorScheme.tertiaryContainer.copy(alpha=0.45f), Color(0xFFE59A32), Modifier.weight(1f))
+            BigStatTile("90+ Urgent\nCustomers", above90Customers.toString(), Color(0xFFD94848).copy(alpha=0.10f), Color(0xFFD94848), Modifier.weight(1f), onClick = { onBalanceFilterChange("above90"); onOpenReminders() })
+            BigStatTile("Reminders\nToday", remindersToday.toString(), MaterialTheme.colorScheme.tertiaryContainer.copy(alpha=0.45f), Color(0xFFE59A32), Modifier.weight(1f), onClick = onOpenReminders)
         }
         if (promisesDueToday.isNotEmpty() || promisesOverdue.isNotEmpty()) {
             Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
@@ -2216,17 +2268,41 @@ private fun DashboardScreen(
             }
         }
         Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Quick actions", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Button(onClick = onUpload, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) { Icon(Icons.Default.UploadFile,null); Spacer(Modifier.width(8.dp)); Text("Import Excel report") }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Button(onClick = onUpload, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) { Icon(Icons.Default.UploadFile,null); Spacer(Modifier.width(6.dp)); Text("Import") }
+                    OutlinedButton(onClick = onOpenCustomers, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) { Icon(Icons.Default.PersonAdd,null); Spacer(Modifier.width(6.dp)); Text("Add number") }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(onClick = onOpenReminders, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) { Icon(Icons.Default.NotificationsActive,null); Spacer(Modifier.width(6.dp)); Text("Reminders") }
+                    OutlinedButton(onClick = onOpenHistory, modifier = Modifier.weight(1f), shape = RoundedCornerShape(12.dp)) { Icon(Icons.Default.History,null); Spacer(Modifier.width(6.dp)); Text("History") }
+                }
                 Text("Saved numbers: $savedCount • Snapshots: ${state.snapshots.size} • Payments: ${state.payments.size}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Aging snapshot ($scopeLabel)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                val notDue = rows.sumOf { it.notDue0To30Paise }
+                val d31_60 = rows.sumOf { it.due31To45Paise + it.due46To60Paise }
+                val d61_90 = rows.sumOf { it.due61To90Paise }
+                val d90 = rows.sumOf { it.dueAbove90Paise }
+                AgingRow("0-30 (not due)", notDue, Color(0xFF16865D), onClick = { onBalanceFilterChange("outstanding"); onOpenReminders() })
+                AgingRow("31-60 days", d31_60, Color(0xFFE59A32), onClick = { onBalanceFilterChange("overdue"); onOpenReminders() })
+                AgingRow("61-90 days", d61_90, Color(0xFFB86A00), onClick = { onBalanceFilterChange("overdue"); onOpenReminders() })
+                AgingRow("90+ days", d90, Color(0xFFD94848), onClick = { onBalanceFilterChange("above90"); onOpenReminders() })
+                Text("Tip: tap summary cards above to open filtered lists.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         if (rows.isNotEmpty()) {
             Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Top overdue customers ($scopeLabel)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    rows.sortedByDescending { it.overdue31PlusPaise }.take(5).forEach { r ->
+                    val top = rows.filter { it.overdue31PlusPaise > 0 }.sortedByDescending { it.overdue31PlusPaise }.take(5)
+                    if (top.isEmpty()) {
+                        Text("No overdue customers in this view.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else top.forEach { r ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Column(Modifier.weight(1f)) { Text(r.customerName, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Medium); Text(r.customerNo, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                             Text(Formatters.inrPaise(r.overdue31PlusPaise), color = Color(0xFFD94848), fontWeight = FontWeight.Bold)
@@ -2348,14 +2424,23 @@ private fun HistoryScreen(state: UiState, onUpdatePromiseStatus: (Long, String) 
 }
 
 @Composable
-private fun SettingsScreen(state: UiState, onTheme: () -> Unit, onExport: () -> Unit, onExportFull: () -> Unit, onImport: () -> Unit, onTemplate: () -> Unit, onCheckUpdate: () -> Unit, onAbout: () -> Unit, onInstructions: () -> Unit, onClearReport: () -> Unit) {
+private fun SettingsScreen(state: UiState, onTheme: () -> Unit, onExport: () -> Unit, onExportFull: () -> Unit, onExportPaymentsCsv: () -> Unit, onExportOverdueCsv: () -> Unit, onImport: () -> Unit, onTemplate: () -> Unit, onCheckUpdate: () -> Unit, onAbout: () -> Unit, onInstructions: () -> Unit, onClearReport: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Settings", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Card(shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Duesy workspace", fontWeight = FontWeight.SemiBold)
+                Text("Local-only data • v${BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Last report: ${Formatters.reportUploadedLabel(state.lastReportSavedAt)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
         SettingsSection("Appearance")
         SettingsAction("Theme", "System default, Green, Blue, Dark, or High contrast", onTheme)
         SettingsSection("Backup & data")
         SettingsAction("Export full backup (recommended)", "Numbers, report snapshots, payments, reminders, promises, import history", onExportFull)
         SettingsAction("Restore backup", "Import a full backup or numbers-only JSON backup", onImport)
+        SettingsAction("Export payments CSV", "Payment history export for records/accounting", onExportPaymentsCsv)
+        SettingsAction("Export overdue report CSV", "Outstanding/overdue customers from latest report", onExportOverdueCsv)
         SettingsAction("Export numbers only", "Legacy JSON with saved customer numbers only", onExport)
         SettingsAction("Download Excel template", "Correct .xlsx format for import", onTemplate)
         SettingsAction("Clear loaded report", "Remove current report view. Saved numbers and history stay safe.", onClearReport)
@@ -2384,72 +2469,60 @@ private fun SettingsAction(title: String, subtitle: String, onClick: () -> Unit)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PaymentDialog(row: CustomerRow, onDismiss: () -> Unit, onSave: (Long, String, String?, String?, Long) -> Unit) {
+private fun PaymentSheet(row: CustomerRow, onDismiss: () -> Unit, onSave: (Long, String, String?, String?, Long) -> Unit) {
     var amount by rememberSaveable { mutableStateOf("") }
     var method by rememberSaveable { mutableStateOf("Cash") }
-    var methodExpanded by remember { mutableStateOf(false) }
     var reference by rememberSaveable { mutableStateOf("") }
     var note by rememberSaveable { mutableStateOf("") }
     val methods = listOf("Cash", "UPI", "Bank transfer", "Cheque", "Card", "Other")
     val parsed = runCatching { if (amount.isBlank()) null else com.example.duewhatsapp.data.money.Paise.fromRupeesString(amount) }.getOrNull()
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        icon = { Icon(Icons.Default.Payments, contentDescription = null) },
-        title = { Text("Record payment") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(row.customerName, fontWeight = FontWeight.SemiBold)
-                Text("Outstanding: ${Formatters.inrPaise(row.totalOutstandingPaise)}", style = MaterialTheme.typography.bodySmall)
-                OutlinedTextField(value = amount, onValueChange = { amount = it }, label = { Text("Amount (₹)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                ExposedDropdownMenuBox(expanded = methodExpanded, onExpandedChange = { methodExpanded = !methodExpanded }) {
-                    OutlinedTextField(
-                        value = method,
-                        onValueChange = {},
-                        readOnly = true,
-                        label = { Text("Payment method") },
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = methodExpanded) },
-                        modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, true).fillMaxWidth(),
-                        singleLine = true
-                    )
-                    DropdownMenu(expanded = methodExpanded, onDismissRequest = { methodExpanded = false }) {
-                        methods.forEach { option ->
-                            DropdownMenuItem(text = { Text(option) }, onClick = { method = option; methodExpanded = false })
-                        }
-                    }
-                }
-                OutlinedTextField(value = reference, onValueChange = { reference = it }, label = { Text("Reference / UTR (optional)") }, singleLine = true)
-                OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("Note (optional)") })
-                if (amount.isNotBlank() && parsed == null) Text("Enter a valid amount.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+    val remaining = ((row.totalOutstandingPaise - (parsed?.value ?: 0L)).coerceAtLeast(0L))
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Record payment", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text(row.customerName, fontWeight = FontWeight.SemiBold)
+        Text("Outstanding: ${Formatters.inrPaise(row.totalOutstandingPaise)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        OutlinedTextField(value = amount, onValueChange = { amount = it }, label = { Text("Amount (₹)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+        Text("Payment method", style = MaterialTheme.typography.labelMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+            methods.forEach { option ->
+                FilterChip(selected = method == option, onClick = { method = option }, label = { Text(option) })
             }
-        },
-        confirmButton = { Button(onClick = { val p = parsed ?: return@Button; onSave(p.value, method.ifBlank { "Cash" }, reference.ifBlank { null }, note.ifBlank { null }, System.currentTimeMillis()) }, enabled = parsed != null && parsed.value > 0) { Text("Save") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
-    )
+        }
+        OutlinedTextField(value = reference, onValueChange = { reference = it }, label = { Text("Reference / UTR (optional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("Note (optional)") }, modifier = Modifier.fillMaxWidth())
+        if (amount.isNotBlank() && parsed == null) Text("Enter a valid amount.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        if ((parsed?.value ?: 0L) > 0L) Text("Remaining after this payment: ${Formatters.inrPaise(remaining)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("Cancel") }
+            Button(onClick = { val p = parsed ?: return@Button; onSave(p.value, method.ifBlank { "Cash" }, reference.ifBlank { null }, note.ifBlank { null }, System.currentTimeMillis()) }, enabled = parsed != null && parsed.value > 0, modifier = Modifier.weight(1f)) { Text("Save payment") }
+        }
+        Spacer(Modifier.height(8.dp))
+    }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PromiseDialog(row: CustomerRow, onDismiss: () -> Unit, onSave: (Long, Long, String?) -> Unit) {
+private fun PromiseSheet(row: CustomerRow, onDismiss: () -> Unit, onSave: (Long, Long, String?) -> Unit) {
     var amount by rememberSaveable { mutableStateOf("") }
     var days by rememberSaveable { mutableStateOf("3") }
     var remark by rememberSaveable { mutableStateOf("") }
     val parsed = runCatching { if (amount.isBlank()) null else com.example.duewhatsapp.data.money.Paise.fromRupeesString(amount) }.getOrNull()
     val daysInt = days.toIntOrNull()
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        icon = { Icon(Icons.Default.History, contentDescription = null) },
-        title = { Text("Add promise / follow-up") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(row.customerName, fontWeight = FontWeight.SemiBold)
-                OutlinedTextField(value = amount, onValueChange = { amount = it }, label = { Text("Promised amount (₹)") }, singleLine = true)
-                OutlinedTextField(value = days, onValueChange = { days = it.filter { c -> c.isDigit() }.take(3) }, label = { Text("Due in days") }, singleLine = true)
-                OutlinedTextField(value = remark, onValueChange = { remark = it }, label = { Text("Remark (optional)") })
-                if (amount.isNotBlank() && parsed == null) Text("Enter a valid amount.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-            }
-        },
-        confirmButton = { Button(onClick = { val p = parsed ?: return@Button; val d = daysInt ?: 0; val due = System.currentTimeMillis() + d.coerceAtLeast(0) * 86_400_000L; onSave(p.value, due, remark.ifBlank { null }) }, enabled = parsed != null && parsed.value > 0 && daysInt != null) { Text("Save") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
-    )
+    val due = System.currentTimeMillis() + (daysInt ?: 0).coerceAtLeast(0) * 86_400_000L
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Promise / follow-up", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text(row.customerName, fontWeight = FontWeight.SemiBold)
+        OutlinedTextField(value = amount, onValueChange = { amount = it.filter { c -> c.isDigit() || c == '.' } }, label = { Text("Promised amount (₹)") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = days, onValueChange = { days = it.filter { c -> c.isDigit() }.take(3) }, label = { Text("Due in days") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = remark, onValueChange = { remark = it }, label = { Text("Remark (optional)") }, modifier = Modifier.fillMaxWidth())
+        if (amount.isNotBlank() && parsed == null) Text("Enter a valid amount.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        if (daysInt != null) Text("Due date: ${Formatters.dateOnly(due)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("Cancel") }
+            Button(onClick = { val p = parsed ?: return@Button; val d = daysInt ?: 0; onSave(p.value, System.currentTimeMillis() + d.coerceAtLeast(0) * 86_400_000L, remark.ifBlank { null }) }, enabled = parsed != null && parsed.value > 0 && daysInt != null, modifier = Modifier.weight(1f)) { Text("Save") }
+        }
+        Spacer(Modifier.height(8.dp))
+    }
 }
 
 @Composable
