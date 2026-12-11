@@ -1,21 +1,20 @@
 # Duesy Test Report
 
-Date: 2026-12-10  
-Branch: `feature/duesy-premium-complete-ui` (v2.5.0)
+Date: 2026-12-11  
+Branch: `feature/duesy-premium-ui-recs` (v2.6.0)
 
 ## Executed
 
 | Check | Command | Result |
 |---|---|---|
-| Kotlin compile (debug) | `gradle :app:compileDebugKotlin --console=plain` | PASS |
-| Unit tests | `gradle :app:testDebugUnitTest --console=plain` | PASS |
-| Release APK + AAB | `gradle :app:assembleRelease :app:bundleRelease --console=plain` | PASS (BUILD SUCCESSFUL) |
+| Kotlin compile (debug) | `gradle :app:compileDebugKotlin --console=plain` | PASS (warnings only) |
+| Unit tests + release build | `gradle :app:testDebugUnitTest :app:assembleRelease :app:bundleRelease --console=plain` | PASS (BUILD SUCCESSFUL) |
 
 ## Not executed
 - Instrumented/Compose UI tests (no emulator/device connected in this environment).
 - Manual on-device visual QA across multiple screen sizes.
 
 ## Notes
-- Existing unit tests cover money/formatting, Excel mapping, backup, message builder.
-- Financial storage remains integer paise (`Long`); no float/double money logic added.
-- No DB schema changes/migrations added in this pass.
+- No DB schema/migration changes (Room schema remains v3).
+- Money handling remains integer paise (`Long`); no float/double money logic added.
+- Release keystore `release/duewhatsapp-release.jks` referenced by `keystore.properties` was not present in workspace; release APK/AAB were produced unsigned and a debug-keystore-signed APK was generated for testing.

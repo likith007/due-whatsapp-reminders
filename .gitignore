@@ -25,3 +25,4 @@ signed/
 keystore.properties
 *.jks
 release/
+dist/

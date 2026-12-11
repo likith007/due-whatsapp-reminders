@@ -221,6 +221,30 @@ class CustomerRepository(context: Context) {
         restoreFullBackupFromText(text)
     }
 
+
+
+    suspend fun exportOverdueCsv(): String = withContext(Dispatchers.IO) {
+        val rows = latestRows().filter { it.totalOutstandingPaise > 0 }
+        val sb = StringBuilder()
+        sb.appendLine("customer_no,customer_name,city,asm,not_due_0_30_paise,overdue_31_plus_paise,above_90_paise,total_outstanding_paise,not_due_0_30_inr,overdue_31_plus_inr,above_90_inr,total_outstanding_inr")
+        rows.forEach { r ->
+            fun esc(v: String?): String = '"' + (v ?: "").replace("\"", "\"\"") + '"'
+            fun inr(p: Long) = com.example.duewhatsapp.data.money.MoneyFormat.inr(p)
+            sb.appendLine(listOf(esc(r.customerNo), esc(r.customerName), esc(r.city), esc(r.asmName), r.notDue0To30Paise.toString(), r.overdue31PlusPaise.toString(), r.dueAbove90Paise.toString(), r.totalOutstandingPaise.toString(), esc(inr(r.notDue0To30Paise)), esc(inr(r.overdue31PlusPaise)), esc(inr(r.dueAbove90Paise)), esc(inr(r.totalOutstandingPaise))).joinToString(","))
+        }
+        sb.toString()
+    }
+    suspend fun exportPaymentsCsv(): String = withContext(Dispatchers.IO) {
+        val payments = paymentDao.listAll()
+        val sb = StringBuilder()
+        sb.appendLine("customer_no,customer_name,amount_paise,amount_inr,method,reference,note,paid_at,reversed_at,reverse_reason")
+        payments.forEach { p ->
+            fun esc(v: String?): String = '"' + (v ?: "").replace("\"", "\"\"") + '"'
+            val inr = com.example.duewhatsapp.data.money.MoneyFormat.inr(p.amountPaise)
+            sb.appendLine(listOf(esc(p.customerNo), esc(p.customerName), p.amountPaise.toString(), esc(inr), esc(p.method), esc(p.reference), esc(p.note), p.paidAt.toString(), (p.reversedAt ?: "").toString(), esc(p.reversalReason)).joinToString(","))
+        }
+        sb.toString()
+    }
     suspend fun restoreFullBackupFromText(text: String): RestoreResult = withContext(Dispatchers.IO) {
         val parsed = backupManager.parseBackup(text)
         val hasAnything = parsed.savedCustomers.isNotEmpty() || parsed.snapshots.isNotEmpty() || parsed.payments.isNotEmpty() || parsed.reminders.isNotEmpty() || parsed.promises.isNotEmpty()
